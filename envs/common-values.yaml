@@ -1,0 +1,72 @@
+# Values shared by dev and prod. Env files override these.
+# Chart reference: https://github.com/frappe/helm/tree/main/erpnext
+
+image:
+  repository: frappe/erpnext
+  tag: v16.64.0          # keep in line with the chart's appVersion
+  pullPolicy: IfNotPresent
+
+# --- Database: built-in MariaDB StatefulSet (the chart enables none by default)
+dbRootUser: root        # used by the create-site Job to log in to MariaDB
+mariadb-sts:
+  enabled: true
+  persistence:
+    storageClass: local-path   # K3s default storage class
+  myCnf: |
+    [mysqld]
+    skip-character-set-client-handshake
+    skip-innodb-read-only-compressed
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+
+# --- Cache + queue: Valkey (Redis-compatible), the chart default
+valkey-cache:
+  enabled: true
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits:   { memory: 256Mi }
+valkey-queue:
+  enabled: true
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits:   { memory: 256Mi }
+
+# --- Shared "sites" volume
+# The chart asks for ReadWriteMany (NFS). K3s local-path only does
+# ReadWriteOnce, which is fine on a single node: every pod runs on the
+# same node, so they can all mount the same RWO volume.
+persistence:
+  worker:
+    enabled: true
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+
+# --- Ingress through K3s' built-in Traefik
+ingress:
+  enabled: true
+  className: traefik
+
+# --- Jobs
+# The chart names its Jobs "<name>-<timestamp>" by default. With ArgoCD that
+# timestamp changes on every refresh, so the app would never be in sync and
+# would start a new Job every few minutes. Fixed names fix that.
+jobs:
+  configure:
+    enabled: true
+    jobName: erpnext-configure-bench
+  createSite:
+    enabled: true
+    jobName: erpnext-create-site
+    installApps:
+      - erpnext
+    dbType: mariadb
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits:   { memory: 2Gi }
+    # Run it as an ArgoCD PostSync hook: after the DB and pods are healthy,
+    # and recreated on each sync. The chart's script treats
+    # "site already exists" as success, so re-runs are harmless.
+    annotations:
+      argocd.argoproj.io/hook: PostSync
+      argocd.argoproj.io/hook-delete-policy: BeforeHookCreation

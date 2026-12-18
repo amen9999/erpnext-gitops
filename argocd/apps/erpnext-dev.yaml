@@ -1,0 +1,52 @@
+# ERPNext dev environment.
+# dev: fully automatic (sync + prune + self-heal).
+#
+# Multi-source Application:
+#   source 1 = the official chart, pinned to an exact version
+#   source 2 = this Git repo, only used as "$values" to read our values files
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: erpnext-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: erpnext
+  sources:
+    - repoURL: https://helm.erpnext.com
+      chart: erpnext
+      targetRevision: 8.0.97          # chart version (ERPNext v16.64.0). Bump via Git commit.
+      helm:
+        releaseName: erpnext
+        valueFiles:
+          - $values/envs/common-values.yaml
+          - $values/envs/dev/values.yaml
+    - repoURL: https://github.com/amen9999/erpnext-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: erpnext-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+  # The chart's "configure bench" Job only writes DB/Redis hosts into
+  # common_site_config.json. A Job's spec is immutable, so without this an
+  # image upgrade would make the sync fail with "field is immutable".
+  ignoreDifferences:
+    - group: batch
+      kind: Job
+      name: erpnext-configure-bench
+      jsonPointers:
+        - /spec

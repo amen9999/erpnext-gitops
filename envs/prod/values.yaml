@@ -1,0 +1,70 @@
+# ERPNext - PROD environment (namespace erpnext-prod)
+# Same chart and image as dev; differences are only sizing, replicas and
+# hostnames. Promote a change by copying it from dev/ to prod/ in a PR.
+
+nginx:
+  replicaCount: 2                 # cheap to run 2: shows a zero-downtime rollout
+  environment:
+    frappeSiteNameHeader: erp.localhost
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits:   { memory: 256Mi }
+
+ingress:
+  hosts:
+    - host: erp.localhost
+      paths:
+        - path: /
+          pathType: Prefix
+
+worker:
+  gunicorn:
+    replicaCount: 1
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits:   { memory: 1536Mi }
+  default:
+    resources:
+      requests: { cpu: 50m, memory: 256Mi }
+      limits:   { memory: 768Mi }
+  short:
+    resources:
+      requests: { cpu: 50m, memory: 256Mi }
+      limits:   { memory: 768Mi }
+  long:
+    resources:
+      requests: { cpu: 50m, memory: 256Mi }
+      limits:   { memory: 768Mi }
+  scheduler:
+    resources:
+      requests: { cpu: 20m, memory: 128Mi }
+      limits:   { memory: 512Mi }
+
+socketio:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits:   { memory: 256Mi }
+
+persistence:
+  worker:
+    size: 8Gi
+
+mariadb-sts:
+  rootPassword: "REDACTED"      # WEEK 5: move to a SealedSecret
+  persistence:
+    size: 8Gi
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits:   { memory: 1536Mi }
+  myCnf: |
+    [mysqld]
+    skip-character-set-client-handshake
+    skip-innodb-read-only-compressed
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+    innodb_buffer_pool_size=512M
+
+jobs:
+  createSite:
+    siteName: erp.localhost
+    adminPassword: "REDACTED"    # WEEK 5: move to a SealedSecret

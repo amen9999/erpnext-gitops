@@ -1,0 +1,20 @@
+# AppProject: limits what the ERPNext apps may touch
+# (which repos, which namespaces, which cluster-wide kinds).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: erpnext
+  namespace: argocd
+spec:
+  description: ERPNext deployed with GitOps (dev + prod)
+  sourceRepos:
+    - https://helm.erpnext.com                              # official Frappe Helm repo
+    - https://github.com/amen9999/erpnext-gitops.git        # this repo (values files)
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: erpnext-dev
+    - server: https://kubernetes.default.svc
+      namespace: erpnext-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

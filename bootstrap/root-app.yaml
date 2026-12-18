@@ -1,0 +1,25 @@
+# App of Apps: the only object you apply by hand (once).
+# ArgoCD then reads argocd/ in this repo and creates the AppProject
+# and the dev/prod Applications. Everything after that is a Git commit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/amen9999/erpnext-gitops.git   # change if your repo differs
+    targetRevision: main
+    path: argocd
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
