@@ -54,7 +54,26 @@ ingress:
 jobs:
   configure:
     enabled: true
-    jobName: erpnext-configure-bench
+    # Bump the "-vN" suffix whenever the args below change: a Job can't be
+    # edited in place, so a new name makes ArgoCD create a fresh one.
+    jobName: erpnext-configure-bench-v2
+    # Same as the chart's default script, plus webserver_host/webserver_port
+    # (and chromium_path for PDF printing). Recent frappe/erpnext images
+    # refuse to start socketio without them, and chart 8.0.97 doesn't set
+    # them yet. Taken from the official frappe_docker configurator.
+    args:
+      - >
+        ls -1 apps > sites/apps.txt;
+        [[ -f sites/common_site_config.json ]] || echo "{}" > sites/common_site_config.json;
+        bench set-config -gp db_port $DB_PORT;
+        bench set-config -g db_host $DB_HOST;
+        bench set-config -g redis_cache $REDIS_CACHE;
+        bench set-config -g redis_queue $REDIS_QUEUE;
+        bench set-config -g redis_socketio $REDIS_QUEUE;
+        bench set-config -gp socketio_port $SOCKETIO_PORT;
+        bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+        bench set-config -g webserver_host erpnext-gunicorn;
+        bench set-config -gp webserver_port 8000;
   createSite:
     enabled: true
     jobName: erpnext-create-site
@@ -64,9 +83,13 @@ jobs:
     resources:
       requests: { cpu: 200m, memory: 512Mi }
       limits:   { memory: 2Gi }
-    # Run it as an ArgoCD PostSync hook: after the DB and pods are healthy,
-    # and recreated on each sync. The chart's script treats
-    # "site already exists" as success, so re-runs are harmless.
+    backoffLimit: 2
+    # Run it as an ArgoCD Sync hook, recreated on each sync. Its init
+    # container already waits for the config file and the database.
+    # (A PostSync hook would wait for EVERY pod to be healthy first, so one
+    # crashing pod would block site creation forever.)
+    # The chart's script treats "site already exists" as success, so
+    # re-runs are harmless.
     annotations:
-      argocd.argoproj.io/hook: PostSync
+      argocd.argoproj.io/hook: Sync
       argocd.argoproj.io/hook-delete-policy: BeforeHookCreation

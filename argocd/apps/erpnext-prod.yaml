@@ -43,12 +43,11 @@ spec:
         duration: 30s
         factor: 2
         maxDuration: 5m
-  # The chart's "configure bench" Job only writes DB/Redis hosts into
-  # common_site_config.json. A Job's spec is immutable, so without this an
-  # image upgrade would make the sync fail with "field is immutable".
+  # A Job's spec is immutable: without this, an image upgrade would make
+  # the sync fail with "field is immutable" on the configure Job. To really
+  # rerun it, give it a new jobName in the values.
   ignoreDifferences:
     - group: batch
       kind: Job
-      name: erpnext-configure-bench
       jsonPointers:
         - /spec

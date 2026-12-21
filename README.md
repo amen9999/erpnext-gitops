@@ -33,8 +33,8 @@ What runs in each namespace (one Helm release called `erpnext`):
 | `erpnext-valkey-cache` / `-queue` | Deployment | Redis-compatible cache and job queue |
 | `erpnext-mariadb-sts` | StatefulSet | MariaDB database (PVC on local-path) |
 | `erpnext` | PVC | Shared `sites/` folder (config, uploaded files) |
-| `erpnext-configure-bench` | Job | Writes DB and Redis hosts into `common_site_config.json` |
-| `erpnext-create-site` | Job (ArgoCD PostSync hook) | Creates the site and installs the ERPNext app |
+| `erpnext-configure-bench-v2` | Job | Writes DB, Redis and backend (`webserver_host/port`) settings into `common_site_config.json` |
+| `erpnext-create-site` | Job (ArgoCD Sync hook) | Creates the site and installs the ERPNext app |
 | `erpnext` | Ingress (Traefik) | `erp-dev.localhost` / `erp.localhost` |
 
 ## Repo layout
@@ -62,8 +62,9 @@ So the repo holds no copy of the chart, only our configuration.
 | Built-in `mariadb-sts` | The chart enables no database by default. The Bitnami subcharts are legacy (images moved to `bitnamilegacy`). |
 | `local-path` storage, `ReadWriteOnce` | The chart asks for `ReadWriteMany` (NFS). K3s' local-path only supports RWO, but on one node every pod can still mount the same volume, so no NFS server is needed. **Limit:** this does not work on a multi-node cluster. |
 | Fixed Job names | By default the chart puts a timestamp in Job names. Under ArgoCD that name changes on every refresh, so the app is never "Synced" and a new Job starts every few minutes. |
-| `create-site` as a PostSync hook | Runs only after MariaDB and the pods are healthy. The chart's script treats "site already exists" as success, so it is safe to run on every sync. |
-| `ignoreDifferences` on the configure Job | A Job's spec is immutable. Without it, bumping the image would make the sync fail with `field is immutable`. |
+| `create-site` as a Sync hook | Runs on every sync; its init container waits for the config and the database. Not PostSync: that waits for *every* pod to be healthy, so one crashing pod blocks site creation. The chart's script treats "site already exists" as success, so reruns are safe. |
+| `ignoreDifferences` on Jobs | A Job's spec is immutable. Without it, bumping the image would make the sync fail with `field is immutable`. To really rerun the configure Job, bump its `-vN` name. |
+| Custom configure script | Recent `frappe/erpnext` images refuse to start socketio unless `webserver_host`/`webserver_port` point to gunicorn. Chart 8.0.97 doesn't set them, so we add them (same as the official `frappe_docker` configurator). |
 | `frappeSiteNameHeader` set to the site name | Frappe picks the site from the `Host` header. Forcing it makes `kubectl port-forward` work too. |
 | prod: `prune: false` | A bad commit (like a deleted file) can't delete prod resources on its own. |
 | App of Apps | Adding an environment = adding a file in `argocd/apps/`. Nothing else is applied by hand. |
@@ -101,8 +102,8 @@ kubectl -n erpnext-test get pods -w
 ```
 
 First start takes **5–10 minutes**: the image is ~1.5 GB, and `create-site` installs
-ERPNext into the database. Note that the PostSync annotation is ignored by plain
-Helm, so the create-site Job just starts with everything else (it waits for the DB).
+ERPNext into the database. The ArgoCD hook annotation is ignored by plain Helm, so
+the create-site Job just starts with everything else (it waits for the DB).
 
 When all pods are `Running` and the `erpnext-create-site` Job is `Complete`:
 
@@ -235,6 +236,7 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 |---|---|
 | App stays *Progressing* a long time | First pull of `frappe/erpnext` is ~1.5 GB: `kubectl -n erpnext-dev get events --sort-by=.lastTimestamp` |
 | `erpnext-create-site` failed | `kubectl -n erpnext-dev logs job/erpnext-create-site`. Often memory (raise `jobs.createSite.resources.limits.memory`) or the DB was not ready yet: click **Sync** to rerun the hook. |
+| socketio CrashLoopBackOff: *"requires ... webserver_host and webserver_port"* | The configure Job didn't write them. Check `kubectl -n erpnext-dev logs job/erpnext-configure-bench-v2`, then delete the socketio pod. |
 | Browser shows "*site does not exist*" | The site name and the host must match. Check `jobs.createSite.siteName` and `nginx.environment.frappeSiteNameHeader`. |
 | PVC `Pending` | `kubectl get sc`: `local-path` must exist; access mode must be `ReadWriteOnce`. |
 | OOMKilled pods | `kubectl top pods -A` (metrics-server is included in K3s), then raise limits in the env values. |
