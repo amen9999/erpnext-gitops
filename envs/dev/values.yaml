@@ -60,12 +60,9 @@ mariadb-sts:
   myCnf: |
     [mysqld]
     skip-character-set-client-handshake
-    skip-innodb-read-only-compressed
     character-set-server=utf8mb4
     collation-server=utf8mb4_unicode_ci
+    innodb_snapshot_isolation=OFF
     innodb_buffer_pool_size=256M
 
-jobs:
-  createSite:
-    siteName: erp-dev.localhost
-    adminPassword: "REDACTED"     # WEEK 5: move to a SealedSecret
+# Site name and admin password: see site/overlays/dev/

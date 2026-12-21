@@ -6,6 +6,7 @@
 # Multi-source Application:
 #   source 1 = the official chart, pinned to an exact version
 #   source 2 = this Git repo, only used as "$values" to read our values files
+#   source 3 = this Git repo, site/overlays/prod: the site creation Job
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -27,6 +28,9 @@ spec:
     - repoURL: https://github.com/amen9999/erpnext-gitops.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/amen9999/erpnext-gitops.git
+      targetRevision: main
+      path: site/overlays/prod       # our create-site Job (Kustomize)
   destination:
     server: https://kubernetes.default.svc
     namespace: erpnext-prod

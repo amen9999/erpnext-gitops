@@ -31,10 +31,10 @@ What runs in each namespace (one Helm release called `erpnext`):
 | `erpnext-scheduler` | Deployment | Cron-like scheduled jobs |
 | `erpnext-socketio` | Deployment | Realtime (websocket) updates |
 | `erpnext-valkey-cache` / `-queue` | Deployment | Redis-compatible cache and job queue |
-| `erpnext-mariadb-sts` | StatefulSet | MariaDB database (PVC on local-path) |
+| `erpnext-mariadb-sts` | StatefulSet | MariaDB 11.8 database (PVC on local-path) |
 | `erpnext` | PVC | Shared `sites/` folder (config, uploaded files) |
 | `erpnext-configure-bench-v2` | Job | Writes DB, Redis and backend (`webserver_host/port`) settings into `common_site_config.json` |
-| `erpnext-create-site` | Job (ArgoCD Sync hook) | Creates the site and installs the ERPNext app |
+| `erpnext-create-site` | Job (ArgoCD Sync hook, from `site/`) | Creates the site, or repairs a half-created one |
 | `erpnext` | Ingress (Traefik) | `erp-dev.localhost` / `erp.localhost` |
 
 ## Repo layout
@@ -47,11 +47,14 @@ argocd/apps/erpnext-prod.yaml  # Application prod (auto sync, self-heal, NO prun
 envs/common-values.yaml        # values shared by both envs
 envs/dev/values.yaml           # dev: small resources, host erp-dev.localhost
 envs/prod/values.yaml          # prod: bigger resources, 2 nginx replicas, host erp.localhost
+site/base/                     # our create-site Job (Kustomize base)
+site/overlays/{dev,prod}/      # site name + admin password per env
 scripts/render.sh              # preview what ArgoCD will apply (helm template)
 ```
 
-Each Application uses **two sources**: the Helm chart from `https://helm.erpnext.com`
-(pinned version) and this repo, used only as `$values` to read the values files.
+Each Application uses **three sources**: the Helm chart from `https://helm.erpnext.com`
+(pinned version), this repo as `$values` to read the values files, and this repo's
+`site/overlays/<env>` (Kustomize) for the site creation Job.
 So the repo holds no copy of the chart, only our configuration.
 
 ## Design choices (and why)
@@ -59,10 +62,10 @@ So the repo holds no copy of the chart, only our configuration.
 | Choice | Why |
 |---|---|
 | Official chart `frappe/erpnext`, pinned to `8.0.97` | Vendor-maintained; pinning makes every deploy reproducible. Upgrades are a Git commit. |
-| Built-in `mariadb-sts` | The chart enables no database by default. The Bitnami subcharts are legacy (images moved to `bitnamilegacy`). |
+| Built-in `mariadb-sts`, image `mariadb:11.8` | The chart enables no database by default; Bitnami subcharts are legacy. The MariaDB client in recent ERPNext images **requires TLS**: MariaDB 11.4+ enables it on its own, the chart's default 10.6 doesn't (error *"SSL is required, but the server does not support it"*). 11.8 is also what the official `frappe_docker` uses. |
 | `local-path` storage, `ReadWriteOnce` | The chart asks for `ReadWriteMany` (NFS). K3s' local-path only supports RWO, but on one node every pod can still mount the same volume, so no NFS server is needed. **Limit:** this does not work on a multi-node cluster. |
 | Fixed Job names | By default the chart puts a timestamp in Job names. Under ArgoCD that name changes on every refresh, so the app is never "Synced" and a new Job starts every few minutes. |
-| `create-site` as a Sync hook | Runs on every sync; its init container waits for the config and the database. Not PostSync: that waits for *every* pod to be healthy, so one crashing pod blocks site creation. The chart's script treats "site already exists" as success, so reruns are safe. |
+| Own create-site Job (`site/`) instead of the chart's | The chart's Job only checks that the site *folder* exists. After a failed run the folder exists but the DB is empty, so it says "already exists" and the site stays broken. Ours checks the DB (`bench list-apps`) and recreates the site with `--force` if needed. It's a Sync hook, rerun on every sync (not PostSync, which waits for every pod to be healthy). |
 | `ignoreDifferences` on Jobs | A Job's spec is immutable. Without it, bumping the image would make the sync fail with `field is immutable`. To really rerun the configure Job, bump its `-vN` name. |
 | Custom configure script | Recent `frappe/erpnext` images refuse to start socketio unless `webserver_host`/`webserver_port` point to gunicorn. Chart 8.0.97 doesn't set them, so we add them (same as the official `frappe_docker` configurator). |
 | `frappeSiteNameHeader` set to the site name | Frappe picks the site from the `Host` header. Forcing it makes `kubectl port-forward` work too. |
@@ -98,12 +101,13 @@ helm repo update
 helm install erpnext frappe/erpnext --version 8.0.97 \
   -n erpnext-test --create-namespace \
   -f envs/common-values.yaml -f envs/dev/values.yaml
+kubectl apply -n erpnext-test -k site/overlays/dev   # site creation Job
 kubectl -n erpnext-test get pods -w
 ```
 
 First start takes **5–10 minutes**: the image is ~1.5 GB, and `create-site` installs
-ERPNext into the database. The ArgoCD hook annotation is ignored by plain Helm, so
-the create-site Job just starts with everything else (it waits for the DB).
+ERPNext into the database. The ArgoCD hook annotations are ignored by plain kubectl,
+so the Job just starts right away (it waits for the config and the DB).
 
 When all pods are `Running` and the `erpnext-create-site` Job is `Complete`:
 
@@ -112,7 +116,8 @@ kubectl -n erpnext-test port-forward svc/erpnext 8080:8080
 # open http://localhost:8080 → login Administrator / REDACTED
 ```
 
-Then remove it: `helm uninstall erpnext -n erpnext-test && kubectl delete ns erpnext-test`.
+Then remove it: `helm uninstall erpnext -n erpnext-test && kubectl delete ns erpnext-test`
+(deleting the namespace also removes the Job and the volumes).
 
 ### 3. ArgoCD
 
@@ -218,8 +223,9 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 ### Test 5: ERPNext upgrade (patch version)
 
 1. Check the latest chart version: `helm search repo frappe/erpnext --versions | head`.
-2. In `argocd/apps/erpnext-dev.yaml`, bump `targetRevision`. In `envs/dev/values.yaml`,
-   set `image.tag` to the chart's appVersion.
+2. In `argocd/apps/erpnext-dev.yaml`, bump `targetRevision`. Set the image tag to the
+   chart's appVersion in `envs/common-values.yaml` **and** `site/base/create-site-job.yaml`
+   (or override `image.tag` in `envs/dev/values.yaml` to try it on dev first).
 3. Push. Pods roll to the new image.
 4. Run the database migration:
    ```bash
@@ -235,7 +241,8 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 | Symptom | Check |
 |---|---|
 | App stays *Progressing* a long time | First pull of `frappe/erpnext` is ~1.5 GB: `kubectl -n erpnext-dev get events --sort-by=.lastTimestamp` |
-| `erpnext-create-site` failed | `kubectl -n erpnext-dev logs job/erpnext-create-site`. Often memory (raise `jobs.createSite.resources.limits.memory`) or the DB was not ready yet: click **Sync** to rerun the hook. |
+| *"SSL is required, but the server does not support it"* | MariaDB is older than 11.4. Check `mariadb-sts.image.tag` is `11.8`. |
+| `erpnext-create-site` failed | `kubectl -n erpnext-dev logs job/erpnext-create-site`. Often memory (raise the limit in `site/base/create-site-job.yaml`) or the DB was not ready yet: click **Sync** to rerun the hook. |
 | socketio CrashLoopBackOff: *"requires ... webserver_host and webserver_port"* | The configure Job didn't write them. Check `kubectl -n erpnext-dev logs job/erpnext-configure-bench-v2`, then delete the socketio pod. |
 | Browser shows "*site does not exist*" | The site name and the host must match. Check `jobs.createSite.siteName` and `nginx.environment.frappeSiteNameHeader`. |
 | PVC `Pending` | `kubectl get sc`: `local-path` must exist; access mode must be `ReadWriteOnce`. |

@@ -8,16 +8,24 @@ image:
 
 # --- Database: built-in MariaDB StatefulSet (the chart enables none by default)
 dbRootUser: root        # used by the create-site Job to log in to MariaDB
+# MariaDB 11.8, as in the official frappe_docker setup. The MariaDB client in
+# recent frappe/erpnext images requires TLS; MariaDB 11.4+ turns TLS on by
+# itself with an auto-generated certificate. The chart's default (10.6) has
+# no TLS, which makes "bench new-site" fail with
+# "SSL is required, but the server does not support it".
 mariadb-sts:
   enabled: true
+  image:
+    repository: mariadb
+    tag: "11.8"
   persistence:
     storageClass: local-path   # K3s default storage class
   myCnf: |
     [mysqld]
     skip-character-set-client-handshake
-    skip-innodb-read-only-compressed
     character-set-server=utf8mb4
     collation-server=utf8mb4_unicode_ci
+    innodb_snapshot_isolation=OFF
 
 # --- Cache + queue: Valkey (Redis-compatible), the chart default
 valkey-cache:
@@ -74,22 +82,7 @@ jobs:
         bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
         bench set-config -g webserver_host erpnext-gunicorn;
         bench set-config -gp webserver_port 8000;
+  # The chart's create-site Job is replaced by our own (site/base/), which
+  # also repairs a half-created site. See site/base/create-site-job.yaml.
   createSite:
-    enabled: true
-    jobName: erpnext-create-site
-    installApps:
-      - erpnext
-    dbType: mariadb
-    resources:
-      requests: { cpu: 200m, memory: 512Mi }
-      limits:   { memory: 2Gi }
-    backoffLimit: 2
-    # Run it as an ArgoCD Sync hook, recreated on each sync. Its init
-    # container already waits for the config file and the database.
-    # (A PostSync hook would wait for EVERY pod to be healthy first, so one
-    # crashing pod would block site creation forever.)
-    # The chart's script treats "site already exists" as success, so
-    # re-runs are harmless.
-    annotations:
-      argocd.argoproj.io/hook: Sync
-      argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    enabled: false

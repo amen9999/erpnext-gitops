@@ -1,0 +1,26 @@
+# Site creation for the dev environment (namespace erpnext-dev,
+# set by the ArgoCD Application).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+
+# Administrator password of the ERPNext site.
+# WEEK 5: replace with a SealedSecret.
+secretGenerator:
+  - name: erpnext-site-admin
+    literals:
+      - password=REDACTED
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"   # exists before the Job starts
+
+patches:
+  - target:
+      kind: Job
+      name: erpnext-create-site
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: erp-dev.localhost

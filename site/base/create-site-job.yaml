@@ -1,0 +1,100 @@
+# Creates the ERPNext site, and repairs it if a previous run failed halfway.
+#
+# Replaces the chart's create-site Job, which only checks that the site
+# folder exists: after a failed run the folder is there but the database is
+# empty, so the chart's Job says "already exists" and the site stays broken.
+#
+# Logic:
+#   no site folder                  -> bench new-site
+#   folder but DB unusable          -> bench new-site --force (drops + recreates)
+#   site OK but erpnext missing     -> bench install-app erpnext
+#   site OK with erpnext            -> nothing to do
+#
+# Runs as an ArgoCD Sync hook, so it is recreated on every sync.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: erpnext-create-site
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: erpnext
+      securityContext:
+        supplementalGroups: [1000]
+      containers:
+        - name: create-site
+          image: frappe/erpnext:v16.64.0      # keep equal to image.tag in envs/common-values.yaml
+          imagePullPolicy: IfNotPresent
+          workingDir: /home/frappe/frappe-bench
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -uo pipefail
+
+              echo "Waiting for sites/common_site_config.json..."
+              for i in $(seq 1 120); do
+                jq -e '.db_host and .redis_cache and .redis_queue and .webserver_host' \
+                  sites/common_site_config.json >/dev/null 2>&1 && break
+                sleep 5
+              done
+              wait-for-it -t 300 "${DB_HOST}:${DB_PORT}" || exit 1
+
+              create_site() {
+                bench new-site "${SITE_NAME}" "$@" \
+                  --db-type mariadb --db-host "${DB_HOST}" --db-port "${DB_PORT}" \
+                  --mariadb-user-host-login-scope='%' \
+                  --mariadb-root-username root \
+                  --mariadb-root-password "${DB_ROOT_PASSWORD}" \
+                  --admin-password "${ADMIN_PASSWORD}" \
+                  --install-app erpnext < /dev/null
+              }
+
+              if [ ! -d "sites/${SITE_NAME}" ]; then
+                echo "Site ${SITE_NAME} not found: creating it."
+                create_site || exit 1
+              elif ! apps=$(bench --site "${SITE_NAME}" list-apps 2>&1) || ! grep -q frappe <<<"$apps"; then
+                echo "Site ${SITE_NAME} exists but its database is not usable:"
+                echo "$apps" | tail -5
+                echo "Recreating it with --force."
+                create_site --force || exit 1
+              elif ! grep -q erpnext <<<"$apps"; then
+                echo "Site ${SITE_NAME} has no erpnext app: installing it."
+                bench --site "${SITE_NAME}" install-app erpnext || exit 1
+              else
+                echo "Site ${SITE_NAME} is OK, nothing to do."
+              fi
+
+              echo "Installed apps:"
+              bench --site "${SITE_NAME}" list-apps
+          env:
+            - name: SITE_NAME
+              value: erp.example.local      # set per environment in the overlays
+            - name: DB_HOST
+              value: erpnext-mariadb-sts
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: erpnext              # Secret created by the chart from mariadb-sts.rootPassword
+                  key: mariadb-root-password
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: erpnext-site-admin
+                  key: password
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - name: sites-dir
+              mountPath: /home/frappe/frappe-bench/sites
+      volumes:
+        - name: sites-dir
+          persistentVolumeClaim:
+            claimName: erpnext               # the chart's shared "sites" PVC

@@ -10,3 +10,5 @@ helm repo update frappe >/dev/null
 helm template erpnext frappe/erpnext --version "$CHART_VERSION" \
   --namespace "erpnext-$ENV" \
   -f envs/common-values.yaml -f "envs/$ENV/values.yaml"
+echo "---"
+kubectl kustomize "site/overlays/$ENV"
