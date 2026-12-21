@@ -5,7 +5,7 @@ Deploys **ERPNext** (open source ERP, Frappe framework) on a single-node **K3s**
 **official Frappe Helm chart**, with values per environment (**dev** and **prod**).
 
 > Summer internship project at OpsForAll. This README covers weeks 1–4 (core GitOps).
-> Weeks 5–8 (CI, Sealed Secrets, backups, monitoring) come next.
+> Sealed Secrets (week 5) is done too. CI, backups and monitoring come next.
 
 ## Architecture
 
@@ -44,11 +44,12 @@ bootstrap/root-app.yaml        # "App of Apps": the only thing applied by hand
 argocd/project.yaml            # AppProject "erpnext": allowed repos + namespaces
 argocd/apps/erpnext-dev.yaml   # Application dev  (auto sync, prune, self-heal)
 argocd/apps/erpnext-prod.yaml  # Application prod (auto sync, self-heal, NO prune)
+argocd/apps/sealed-secrets.yaml # Sealed Secrets controller (decrypts passwords in the cluster)
 envs/common-values.yaml        # values shared by both envs
 envs/dev/values.yaml           # dev: small resources, host erp-dev.localhost
 envs/prod/values.yaml          # prod: bigger resources, 2 nginx replicas, host erp.localhost
 site/base/                     # our create-site Job (Kustomize base)
-site/overlays/{dev,prod}/      # site name + admin password per env
+site/overlays/{dev,prod}/      # site name + encrypted passwords per env
 scripts/render.sh              # preview what ArgoCD will apply (helm template)
 ```
 
@@ -98,10 +99,14 @@ kubectl -n kube-system get pods      # traefik-... Running
 helm repo add frappe https://helm.erpnext.com
 helm repo update
 ./scripts/render.sh dev | less       # read what the chart generates
-helm install erpnext frappe/erpnext --version 8.0.97 \
-  -n erpnext-test --create-namespace \
+# The sealed passwords only work in erpnext-dev/erpnext-prod, so choose test ones here
+kubectl create namespace erpnext-test
+kubectl -n erpnext-test create secret generic erpnext --from-literal=mariadb-root-password='<db password>'
+kubectl -n erpnext-test create secret generic erpnext-site-admin --from-literal=password='<admin password>'
+helm install erpnext frappe/erpnext --version 8.0.97 -n erpnext-test \
   -f envs/common-values.yaml -f envs/dev/values.yaml
-kubectl apply -n erpnext-test -k site/overlays/dev   # site creation Job
+kubectl kustomize site/base | sed 's/erp.example.local/erp-dev.localhost/' \
+  | kubectl apply -n erpnext-test -f -               # site creation Job
 kubectl -n erpnext-test get pods -w
 ```
 
@@ -113,7 +118,7 @@ When all pods are `Running` and the `erpnext-create-site` Job is `Complete`:
 
 ```bash
 kubectl -n erpnext-test port-forward svc/erpnext 8080:8080
-# open http://localhost:8080 → login Administrator / REDACTED
+# open http://localhost:8080 → login Administrator / <admin password>
 ```
 
 Then remove it: `helm uninstall erpnext -n erpnext-test && kubectl delete ns erpnext-test`
@@ -157,13 +162,42 @@ kubectl -n argocd get applications
 
 `*.localhost` resolves to 127.0.0.1 in Chrome and Firefox, and Traefik listens on port 80:
 
-- dev: http://erp-dev.localhost (Administrator / `REDACTED`)
-- prod: http://erp.localhost (Administrator / `REDACTED`)
+- dev: http://erp-dev.localhost
+- prod: http://erp.localhost
+
+Log in as `Administrator`. To read the password (use `erpnext-prod` for prod):
+
+```bash
+kubectl -n erpnext-dev get secret erpnext-site-admin -o jsonpath='{.data.password}' | base64 -d; echo
+```
 
 If your browser or `curl` doesn't resolve them, add to `/etc/hosts`:
 `127.0.0.1 erp-dev.localhost erp.localhost`.
 
 Run the setup wizard once in each env (company, currency TND, etc.).
+
+## Secrets (Sealed Secrets)
+
+Passwords are in Git only in encrypted form, in `site/overlays/<env>/sealed-secrets.yaml`.
+The controller (`argocd/apps/sealed-secrets.yaml`, in `kube-system`) decrypts them into the
+Secrets `erpnext` (MariaDB root password) and `erpnext-site-admin` (site admin password).
+
+To seal a value again:
+
+```bash
+kubectl create secret generic erpnext-site-admin -n erpnext-dev \
+  --from-literal=password='<new password>' --dry-run=client -o yaml | kubeseal --format yaml
+```
+
+Put the new `encryptedData` value in the file and push. This only changes the Secret: change
+the password in ERPNext or MariaDB as well, because both only read it when they are created.
+
+**Back up the controller's private key**, outside Git. Without it, a rebuilt cluster cannot
+decrypt these files:
+
+```bash
+kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key.yaml
+```
 
 ## Tests to run and screenshot for the report
 
@@ -251,8 +285,8 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 
 ## Known limits (honest list for the report)
 
-- **Secrets are in clear text** in the values files (`rootPassword`, `adminPassword`).
-  Acceptable for a local lab, never for real use. **Week 5** replaces them with Sealed Secrets.
+- The first passwords were committed in clear text, so they are still in the **Git history**.
+  Sealing them does not hide them: change them before any real use.
 - Single node with local-path storage: no high availability, and the volumes live on the PC's disk.
 - ArgoCD polls Git every ~3 min (no webhook, since the cluster is not reachable from GitHub).
 - No backups yet (**week 6**: chart's `jobs.backup` + a CronJob).
@@ -260,7 +294,7 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 ## Next steps (weeks 5–8)
 
 - **Week 5:** GitHub Actions (lint + `helm template` on each PR; optional custom image
-  with extra Frappe apps) and Sealed Secrets.
+  with extra Frappe apps). Sealed Secrets is done.
 - **Week 6:** backups (ERPNext backup Job, restore test) and Prometheus + Grafana (kube-prometheus-stack).
 - **Weeks 7–8:** run the tests above again, write the report, and record a demo.
 

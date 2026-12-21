@@ -1,0 +1,2 @@
+# Private key backup of the Sealed Secrets controller: never commit it
+sealed-secrets-key*.yaml

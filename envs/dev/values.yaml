@@ -51,7 +51,7 @@ persistence:
     size: 4Gi
 
 mariadb-sts:
-  rootPassword: "REDACTED"       # WEEK 5: move to a SealedSecret
+  rootPassword: ""     # empty: the chart creates no Secret, ours is in site/overlays/dev/sealed-secrets.yaml
   persistence:
     size: 4Gi
   resources:

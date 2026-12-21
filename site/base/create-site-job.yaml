@@ -81,7 +81,7 @@ spec:
             - name: DB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: erpnext              # Secret created by the chart from mariadb-sts.rootPassword
+                  name: erpnext              # decrypted from site/overlays/<env>/sealed-secrets.yaml
                   key: mariadb-root-password
             - name: ADMIN_PASSWORD
               valueFrom:
