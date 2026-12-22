@@ -44,12 +44,16 @@ monitoring: the Windows drive of the host PC was 97.7% full. ERPNext itself was 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img src="docs/images/architecture-light.svg" alt="A commit is built and tested by GitHub Actions, pushed to ghcr.io and deployed to dev by ArgoCD. A pull request merged by hand then promotes it to prod.">
+  <img src="docs/images/architecture-light.svg" alt="GitHub Actions builds the image, pushes it to ghcr.io and commits its tag. ArgoCD pulls from Git and deploys to dev. A pull request merged by hand promotes a release to prod.">
 </picture>
 
-- **Blue, steps 1 to 6:** a change is merged, built, tested and deployed to dev without any manual step.
-- **Green, steps 7 and 8:** a person approves a pull request, and prod moves to the new release.
-- **Purple:** the image goes through the registry. Both environments pull it from there.
+- **Blue, steps 1 to 6:** once a change to the image is merged, it is built, tested and deployed to dev
+  without any manual step. A change to the settings goes straight from Git to ArgoCD.
+- **Green, steps 7 and 8:** when dev is validated, a person starts the promotion. CI tags a release and opens
+  the pull request, and prod moves to that release once a person merges it.
+- **Purple:** the ERPNext image goes through the registry. The cluster pulls it from there.
+
+Arrows show where the data goes. ArgoCD and K3s start every download: GitHub never connects to the cluster.
 
 Inside each environment:
 

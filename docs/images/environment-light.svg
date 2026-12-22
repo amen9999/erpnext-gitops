@@ -12,7 +12,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helveti
 <defs><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--blue)"/></marker><marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--green)"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--purple)"/></marker><marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--orange)"/></marker><marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--gray)"/></marker></defs>
 <rect x="365" y="10" width="825" height="350" rx="14" fill="var(--panel)" stroke="var(--line)"/>
 <text x="385" y="38" class="h" text-anchor="start">One environment</text>
-<text x="525" y="38" class="s" text-anchor="start">same layout in dev and prod</text>
+<text x="525" y="38" class="s" text-anchor="start">main connections, same in dev and prod</text>
 <path d="M150 205H206" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
 <path d="M340 205H386" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
 <path d="M520 205H586" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
