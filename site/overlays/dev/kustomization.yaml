@@ -1,4 +1,4 @@
-# Site creation for the dev environment (namespace erpnext-dev,
+# Site creation and migration for the dev environment (namespace erpnext-dev,
 # set by the ArgoCD Application).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -6,10 +6,16 @@ resources:
   - ../../base
   - sealed-secrets.yaml      # DB root password + site admin password
 
+# Written by scripts/set-image.sh, together with image: in envs/dev/values.yaml.
+images:
+  - name: frappe/erpnext
+    newName: frappe/erpnext
+    newTag: v16.64.0
+
 patches:
   - target:
       kind: Job
-      name: erpnext-create-site
+      name: erpnext-(create-site|migrate)
     patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/env/0/value

@@ -12,6 +12,8 @@ platform running on [K3s](https://k3s.io). [ArgoCD](https://argo-cd.readthedocs.
 keeps two environments, **dev** and **prod**, in sync with what is committed here.
 
 - **Continuous deployment:** a commit on `main` is live a few minutes later, with no `kubectl apply`.
+- **Tested images:** a custom ERPNext image is built, tested on a real site and deployed to dev by CI.
+- **Controlled releases:** prod gets the image of dev through a pull request.
 - **Self-healing:** manual changes in the cluster are detected and reverted.
 - **App of Apps:** one manifest bootstraps everything else.
 - **Encrypted secrets:** passwords are committed only as Sealed Secrets.
@@ -24,7 +26,9 @@ keeps two environments, **dev** and **prod**, in sync with what is committed her
 ```mermaid
 flowchart LR
     dev([Developer]) -->|pull request| repo[(GitHub<br/>erpnext-gitops)]
-    repo -->|lint, render, validate| ci[GitHub Actions]
+    repo -->|validate, build, test| ci[GitHub Actions]
+    ci -->|push image| ghcr[(ghcr.io)]
+    ci -->|commit new tag| repo
     chart[(helm.erpnext.com<br/>official chart)]
 
     subgraph k3s["K3s cluster (single node)"]
@@ -42,6 +46,7 @@ flowchart LR
     repo -->|polled by ArgoCD| root
     root --> appdev & appprod & appss
     chart --> appdev & appprod
+    ghcr -.->|pulled by| nsdev & nsprod
     appdev -->|sync + prune + self-heal| nsdev
     appprod -->|sync + self-heal| nsprod
     appss --> ss
@@ -88,11 +93,13 @@ flowchart LR
 │   ├── common-values.yaml       # Helm values shared by both environments
 │   ├── dev/values.yaml          # Sizing and host for dev
 │   └── prod/values.yaml         # Sizing and host for prod
-├── site/                        # Kustomize: site creation Job and sealed passwords
+├── images/erpnext/              # Custom image: Dockerfile, app and end-to-end test
+├── site/                        # Kustomize: site creation and migration Jobs, sealed passwords
 │   ├── base/
 │   └── overlays/{dev,prod}/
 ├── scripts/
 │   ├── render.sh                # Preview what ArgoCD applies
+│   ├── set-image.sh             # Change the image of one environment
 │   └── validate.sh              # Run the CI checks locally
 └── docs/                        # Guides, see below
 ```
@@ -130,7 +137,8 @@ On WSL2, see [Access from Windows](docs/troubleshooting.md#access-from-windows-w
 | Deploy | Change `replicaCount` in Git and push | ArgoCD scales the Deployment |
 | Self-heal | `kubectl scale` by hand | ArgoCD restores the value from Git |
 | Rollback | `git revert` and push | The previous state is redeployed |
-| Promote | Copy a tested change from `envs/dev` to `envs/prod` | Prod is updated on its own |
+| Release | Change the app in `images/` and push | CI tests the image, then ArgoCD deploys it to dev |
+| Promote | Run the *Promote to prod* workflow and merge its pull request | Prod gets the image of dev |
 
 The steps and expected output are in [GitOps operations](docs/operations.md).
 
@@ -141,8 +149,10 @@ The steps and expected output are in [GitOps operations](docs/operations.md).
 - `yamllint`, `shellcheck` and `actionlint`
 - `helm template` and `kustomize` rendering of both environments
 - schema validation with `kubeconform`, including the ArgoCD and Sealed Secrets resources
-- the same ERPNext image version in the chart and in the site Job
+- the same ERPNext image in the chart and in the site Jobs
 - no plain Kubernetes `Secret`, and a `gitleaks` scan of the whole history
+
+The [image pipeline](docs/image-pipeline.md) also installs and upgrades a real site for each new image.
 
 Run the main checks locally with `./scripts/validate.sh`.
 
@@ -152,6 +162,7 @@ Run the main checks locally with `./scripts/validate.sh`.
 |---|---|
 | [Getting started](docs/getting-started.md) | Install K3s and ArgoCD, bootstrap, first login |
 | [GitOps operations](docs/operations.md) | Deploy, self-heal, roll back, promote, upgrade |
+| [Image pipeline](docs/image-pipeline.md) | Custom image, tests, deployment to dev, promotion |
 | [Secrets](docs/secrets.md) | Seal, rotate and back up secrets |
 | [Design decisions](docs/design-decisions.md) | Technical choices and the reasons behind them |
 | [Troubleshooting](docs/troubleshooting.md) | WSL2 access and common errors |

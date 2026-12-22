@@ -1,6 +1,11 @@
 # ERPNext - DEV environment (namespace erpnext-dev)
 # Sized small: the whole env should fit in ~2 GB of requests.
 
+# Updated by CI after each image build. To change it by hand: scripts/set-image.sh
+image:
+  repository: frappe/erpnext
+  tag: v16.64.0
+
 # Frappe picks the site from the Host header. Forcing it to the site name
 # means the app also works through "kubectl port-forward".
 nginx:

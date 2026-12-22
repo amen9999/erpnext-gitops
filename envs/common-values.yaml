@@ -1,9 +1,8 @@
 # Values shared by dev and prod. Env files override these.
 # Chart reference: https://github.com/frappe/helm/tree/main/erpnext
 
+# repository and tag are set per environment
 image:
-  repository: frappe/erpnext
-  tag: v16.64.0          # keep in line with the chart's appVersion
   pullPolicy: IfNotPresent
 
 # --- Database: built-in MariaDB StatefulSet (the chart enables none by default)

@@ -1,0 +1,65 @@
+name: Promote to prod
+
+# Started by hand once dev is validated: opens a pull request that gives prod
+# the image that dev runs. Merging it is the approval, ArgoCD then deploys it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  promote:
+    name: Open the pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Copy the image of dev to prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(./scripts/set-image.sh prod)
+          image=$(./scripts/set-image.sh dev)
+          if [[ "$previous" == "$image" ]]; then
+            echo "::notice::prod already runs $image"
+            exit 0
+          fi
+          ./scripts/set-image.sh prod "$image"
+
+          tag="${image##*:}"
+          branch="promote/$tag"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git commit --all --message "prod: deploy ${image##*/}"
+          git push --force origin "$branch"
+
+          cat > /tmp/body.md <<EOF
+          Deploy to prod the image that dev runs.
+
+          | | Image |
+          |---|---|
+          | Now | \`$previous\` |
+          | After | \`$image\` |
+
+          Before merging, check on dev that:
+
+          - [ ] the \`erpnext-dev\` Application is \`Synced\` and \`Healthy\`
+          - [ ] the \`erpnext-migrate\` Job succeeded
+          - [ ] login and the main screens work
+
+          After the merge, ArgoCD rolls out the image, then backs up and migrates the prod database.
+          EOF
+          if ! gh pr create --base main --head "$branch" \
+            --title "prod: deploy ${image##*/}" --body-file /tmp/body.md; then
+            echo "::error::Could not open the pull request. Allow it in Settings > Actions > General, or open it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch"
+            exit 1
+          fi

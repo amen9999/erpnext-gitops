@@ -37,48 +37,41 @@ git push
 ArgoCD redeploys the previous state, and Git keeps the history of the incident and its fix.
 
 > Do not go back to an older ERPNext version this way after a database migration: the schema has
-> already changed. Restore a backup instead.
+> already changed. Restore a backup instead. In the same way, do not go back to the official image
+> once a site has the `erpnext_tunisia` app: uninstall the app from the site first.
 
 ## Promote from dev to prod
 
-1. Test the change in dev.
-2. Copy it from `envs/dev/values.yaml` to `envs/prod/values.yaml` in a pull request.
-3. Merge once CI is green, then follow the rollout:
+For a new image:
+
+1. Check that dev works and that its `erpnext-migrate` Job succeeded:
 
    ```bash
-   kubectl -n erpnext-prod rollout status deploy/erpnext-nginx
+   kubectl -n erpnext-dev logs job/erpnext-migrate
    ```
+
+2. On GitHub, open *Actions > Promote to prod > Run workflow*. It opens a pull request that gives prod
+   the image of dev. The workflow checks do not start by themselves on this pull request, because it
+   is opened by GitHub Actions.
+3. Merge it, then follow the rollout:
+
+   ```bash
+   kubectl -n erpnext-prod rollout status deploy/erpnext-gunicorn
+   ```
+
+For any other setting, copy it from `envs/dev/values.yaml` to `envs/prod/values.yaml` in a pull request.
 
 ## Upgrade ERPNext
 
-`envs/common-values.yaml` is shared with prod, so override the version in dev first.
-
-1. Find the new chart version and its ERPNext version:
+1. In `images/erpnext/Dockerfile`, change the version and the digest of the official image:
 
    ```bash
-   helm repo add frappe https://helm.erpnext.com
-   helm search repo frappe/erpnext --versions | head
+   docker buildx imagetools inspect frappe/erpnext:<new version> --format '{{.Manifest.Digest}}'
    ```
 
-2. In dev only, set the new versions in three places:
-   - `targetRevision` of the chart in `argocd/apps/erpnext-dev.yaml`
-   - `image.tag` in `envs/dev/values.yaml`
-   - the site Job image in `site/overlays/dev/kustomization.yaml`:
+2. Open a pull request. CI builds the image and tests the installation of the app.
+3. Merge it. The new image is deployed to dev, and the database is backed up and migrated.
+4. When dev is validated, promote the image to prod as above.
 
-     ```yaml
-     images:
-       - name: frappe/erpnext
-         newTag: <new version>
-     ```
-
-3. Run `./scripts/validate.sh`, which fails if the two images differ, then push.
-4. Migrate the database when the new pods are running:
-
-   ```bash
-   kubectl -n erpnext-dev exec deploy/erpnext-gunicorn -- \
-     bench --site erp-dev.localhost migrate
-   ```
-
-5. When dev is validated, back up prod. Then move the version to `envs/common-values.yaml` and
-   `site/base/create-site-job.yaml`, remove the dev overrides, update
-   `argocd/apps/erpnext-prod.yaml`, and migrate `erp.localhost` in `erpnext-prod`.
+If the new version also needs a new chart, change `targetRevision` in `argocd/apps/erpnext-dev.yaml`
+first, then in `argocd/apps/erpnext-prod.yaml`.
