@@ -18,6 +18,7 @@ keeps two environments, **dev** and **prod**, in sync with what is committed her
 - **Self-healing:** manual changes in the cluster are detected and reverted.
 - **App of Apps:** one manifest bootstraps everything else.
 - **Encrypted secrets:** passwords are committed only as Sealed Secrets.
+- **Monitoring:** Prometheus and Grafana show the state of ArgoCD, ERPNext and the backups, with alerts.
 - **Checked changes:** CI renders and validates every manifest on each pull request.
 
 > Internship project carried out at OpsForAll (Tunis).
@@ -38,15 +39,19 @@ flowchart LR
             appdev[erpnext-dev]
             appprod[erpnext-prod]
             appss[sealed-secrets]
+            appmon[monitoring]
         end
         ss["Sealed Secrets controller<br/>(kube-system)"]
         nsdev["namespace: erpnext-dev<br/>erp-dev.localhost"]
         nsprod["namespace: erpnext-prod<br/>erp.localhost"]
+        nsmon["namespace: monitoring<br/>Prometheus, Grafana<br/>grafana.localhost"]
     end
 
     repo -->|polled by ArgoCD| root
-    root --> appdev & appprod & appss
+    root --> appdev & appprod & appss & appmon
     chart --> appdev & appprod
+    appmon --> nsmon
+    nsmon -.->|reads metrics| argocd & nsdev & nsprod
     ghcr -.->|pulled by| nsdev & nsprod
     appdev -->|sync + prune + self-heal| nsdev
     appprod -->|sync release + self-heal| nsprod
@@ -90,17 +95,22 @@ flowchart LR
 │   └── apps/                    # One ArgoCD Application per file
 │       ├── erpnext-dev.yaml
 │       ├── erpnext-prod.yaml
+│       ├── monitoring.yaml
 │       └── sealed-secrets.yaml
 ├── envs/
 │   ├── common-values.yaml       # Helm values shared by both environments
 │   ├── dev/values.yaml          # Sizing and host for dev
 │   └── prod/values.yaml         # Sizing and host for prod
 ├── images/erpnext/              # Custom image: Dockerfile, app and end-to-end test
+├── monitoring/
+│   ├── values.yaml              # Prometheus and Grafana, sized for one PC
+│   └── manifests/               # Alerts, dashboard, ArgoCD metrics, sealed Grafana password
 ├── site/                        # Kustomize: site creation, migration and backup Jobs, sealed passwords
 │   ├── base/
 │   └── overlays/{dev,prod}/
 ├── scripts/
 │   ├── render.sh                # Preview what ArgoCD applies
+│   ├── seal-grafana-password.sh # Generate and seal the Grafana password
 │   ├── set-image.sh             # Change the image of one environment
 │   ├── set-release.sh           # Change the release that prod runs
 │   └── validate.sh              # Run the CI checks locally
@@ -113,7 +123,7 @@ the last two from `main`, prod from a release.
 
 ## Quick start
 
-**Prerequisites:** Linux or WSL2, 16 GB of RAM, and K3s, `kubectl`, Helm 3, ArgoCD and `kubeseal`.
+**Prerequisites:** Linux or WSL2, 16 GB of RAM ([10 GB for WSL2](docs/monitoring.md#give-wsl2-enough-memory)), and K3s, `kubectl`, Helm 3, ArgoCD and `kubeseal`.
 The [getting started guide](docs/getting-started.md) covers installing K3s and ArgoCD.
 
 The committed passwords can only be decrypted by the original cluster. To deploy your own copy:
@@ -126,7 +136,8 @@ The committed passwords can only be decrypted by the original cluster. To deploy
    kubectl apply -f bootstrap/root-app.yaml
    ```
 
-3. [Seal your own passwords](docs/secrets.md#set-up-a-new-cluster), commit and push them.
+3. [Seal your own passwords](docs/secrets.md#set-up-a-new-cluster), including
+   [the one of Grafana](docs/monitoring.md#set-the-grafana-password), commit and push them.
 4. Wait for the applications to become `Synced` and `Healthy`, then open <http://erp-dev.localhost>:
 
    ```bash
@@ -152,8 +163,8 @@ The steps and expected output are in [GitOps operations](docs/operations.md).
 [CI](.github/workflows/ci.yaml) runs on every pull request and on `main`:
 
 - `yamllint`, `shellcheck` and `actionlint`
-- `helm template` and `kustomize` rendering of both environments
-- schema validation with `kubeconform`, including the ArgoCD and Sealed Secrets resources
+- `helm template` and `kustomize` rendering of both environments and of the monitoring
+- schema validation with `kubeconform`, including the ArgoCD, Sealed Secrets and Prometheus resources
 - the same ERPNext image in the chart and in the site Jobs
 - no plain Kubernetes `Secret`, and a `gitleaks` scan of the whole history
 
@@ -169,6 +180,7 @@ Run the main checks locally with `./scripts/validate.sh`.
 | [GitOps operations](docs/operations.md) | Deploy, self-heal, roll back, promote, upgrade |
 | [Image pipeline](docs/image-pipeline.md) | Custom image, tests, deployment to dev, promotion |
 | [Backups and restore](docs/backups.md) | Daily backups, copy to another disk, restore |
+| [Monitoring](docs/monitoring.md) | Prometheus, Grafana, alerts, memory settings |
 | [Secrets](docs/secrets.md) | Seal, rotate and back up secrets |
 | [Design decisions](docs/design-decisions.md) | Technical choices and the reasons behind them |
 | [Troubleshooting](docs/troubleshooting.md) | WSL2 access and common errors |
@@ -178,7 +190,7 @@ Run the main checks locally with `./scripts/validate.sh`.
 - Single node with `local-path` storage: no high availability, and data lives on one disk.
 - ArgoCD polls Git, because GitHub cannot reach the cluster to send a webhook.
 - Backups are on the same disk as the data until you [copy them elsewhere](docs/backups.md).
-- [ ] Monitoring with Prometheus and Grafana
+- Alerts are shown in Grafana, not sent by e-mail or chat.
 
 ## License
 

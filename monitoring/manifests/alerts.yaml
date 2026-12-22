@@ -1,0 +1,54 @@
+# Our own alerts. The chart adds general ones (pods that crash, full disk).
+# They are listed in Grafana, in the "ERPNext GitOps" dashboard.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: erpnext-gitops
+spec:
+  groups:
+    - name: erpnext
+      rules:
+        - alert: ErpnextDown
+          expr: kube_deployment_status_replicas_available{namespace=~"erpnext-.+", deployment="erpnext-gunicorn"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ERPNext is down in {{ $labels.namespace }}"
+        # The second part covers a backup that never succeeded.
+        - alert: ErpnextBackupTooOld
+          expr: |
+            time() - kube_cronjob_status_last_successful_time{namespace=~"erpnext-.+", cronjob="erpnext-backup"} > 2 * 86400
+            or
+            time() - kube_cronjob_created{namespace=~"erpnext-.+", cronjob="erpnext-backup"} > 2 * 86400
+              unless on (namespace, cronjob) kube_cronjob_status_last_successful_time
+          for: 1h     # after a long stop of the PC, time to run the missed backup
+          labels:
+            severity: warning
+          annotations:
+            summary: "No successful backup for 2 days in {{ $labels.namespace }}"
+    - name: argocd
+      rules:
+        - alert: ArgoAppNotSynced
+          expr: argocd_app_info{sync_status!="Synced"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} does not match Git ({{ $labels.sync_status }})"
+        - alert: ArgoAppNotHealthy
+          expr: argocd_app_info{health_status!="Healthy"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} is {{ $labels.health_status }}"
+    - name: machine
+      rules:
+        - alert: MachineMemoryLow
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Less than 10% of the machine's memory is available"

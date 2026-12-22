@@ -1,0 +1,152 @@
+# Values of the kube-prometheus-stack chart, sized for one PC that also runs
+# ERPNext dev and prod. Requests: about 0.8 GB. Limits: about 2.1 GB.
+# Chart reference: https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack
+
+# --- Prometheus: collects and stores the metrics
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 60s
+    evaluationInterval: 60s
+    # Old data is deleted at the first limit reached.
+    retention: 7d
+    retentionSize: 3GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+    resources:
+      requests: { cpu: 50m, memory: 384Mi }
+      limits:   { memory: 1Gi }
+    # Also read the PodMonitor and the alerts of monitoring/manifests/. By
+    # default, Prometheus only reads the objects created by the chart.
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+# --- Prometheus Operator: configures Prometheus from Kubernetes objects
+prometheusOperator:
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits:   { memory: 128Mi }
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 5m, memory: 24Mi }
+      limits:   { memory: 64Mi }
+  # The webhooks check rules when they are created and need extra Jobs and
+  # certificates. CI validates our manifests instead.
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+
+# --- Grafana: shows the metrics
+grafana:
+  # The password is in Git only as a SealedSecret, written by
+  # scripts/seal-grafana-password.sh.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - grafana.localhost
+  defaultDashboardsTimezone: browser
+  # No volume: dashboards and data source come from Git. A change made in the
+  # UI is lost when the pod restarts.
+  persistence:
+    enabled: false
+  grafana.ini:
+    plugins:
+      preinstall_disabled: true       # no plugin download at startup
+  testFramework:
+    enabled: false
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits:   { memory: 512Mi }
+  sidecar:                            # loads dashboards from ConfigMaps
+    datasources:
+      alertmanager:
+        enabled: false
+    resources:
+      requests: { cpu: 5m, memory: 64Mi }
+      limits:   { memory: 128Mi }
+
+# --- kube-state-metrics: state of Deployments, Pods, CronJobs...
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits:   { memory: 128Mi }
+
+# --- node-exporter: CPU, memory and disk of the machine
+prometheus-node-exporter:
+  # The chart's default, HostToContainer, stops the pod from starting when "/"
+  # is not a shared mount, which happens on WSL2.
+  hostRootFsMount:
+    mountPropagation: ""
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits:   { memory: 64Mi }
+
+# --- Kubelet: CPU and memory of each container
+kubelet:
+  serviceMonitor:
+    cAdvisorInterval: 60s
+    # K3s runs all of Kubernetes in one process, so this endpoint also returns
+    # the API server metrics: thousands of series we do not use.
+    metricRelabelings:
+      - action: keep
+        sourceLabels: [__name__]
+        regex: kubelet_.*|process_.*
+
+# --- Off: not separate components on K3s, or too heavy for this PC
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeApiServer:
+  enabled: false
+coreDns:
+  enabled: false
+# Alertmanager sends alerts by e-mail or chat. Ours are shown in Grafana.
+alertmanager:
+  enabled: false
+
+# --- Rules shipped with the chart
+# On: the calculations that the dashboards need, and alerts on pods and disk.
+# Off: rules on the components above, or that always fire on a single node.
+defaultRules:
+  rules:
+    alertmanager: false
+    etcd: false
+    configReloaders: false
+    general: false
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+    kubeControllerManager: false
+    kubelet: false
+    kubeProxy: false
+    kubePrometheusGeneral: false
+    kubernetesResources: false
+    kubernetesSystem: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeStateMetrics: false
+    network: false
+    prometheus: false
+    prometheusOperator: false
+    windows: false
+  disabled:
+    # The WSL2 clock follows Windows, not an NTP service in Linux.
+    NodeClockNotSynchronising: true
+    NodeClockSkewDetected: true

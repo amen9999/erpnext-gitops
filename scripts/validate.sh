@@ -44,4 +44,8 @@ for env in dev prod; do
   echo "Image: $images"
 done
 
+step "Render and validate: monitoring"
+rendered=$(./scripts/render.sh monitoring)
+check_schemas - <<<"$rendered"
+
 printf '\nAll checks passed.\n'
