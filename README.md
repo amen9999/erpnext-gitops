@@ -23,6 +23,23 @@ keeps two environments, **dev** and **prod**, in sync with what is committed her
 
 > Internship project carried out at OpsForAll (Tunis).
 
+## Screenshots
+
+**ArgoCD:** the five applications, all `Healthy` and `Synced` with Git.
+
+[![ArgoCD applications page with five healthy and synced applications](docs/images/argocd-applications.png)](docs/images/argocd-applications.png)
+
+**Grafana:** the dashboard of the platform. The four firing alerts are a real problem caught by the
+monitoring: the Windows drive of the host PC was 97.7% full. ERPNext itself was up in both environments.
+
+[![Grafana dashboard with the state of ArgoCD, ERPNext, backups, disks and alerts](docs/images/grafana-dashboard.png)](docs/images/grafana-dashboard.png)
+
+**ERPNext:** the dev environment, filled with fictional sample data.
+
+| Home | Accounts dashboard |
+|---|---|
+| [![ERPNext home page with profit and loss and bank balance charts](docs/images/erpnext-home.png)](docs/images/erpnext-home.png) | [![ERPNext accounts dashboard with purchase and sales invoice charts](docs/images/erpnext-accounts.png)](docs/images/erpnext-accounts.png) |
+
 ## Architecture
 
 ```mermaid
