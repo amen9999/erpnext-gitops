@@ -285,8 +285,6 @@ request, merge it, and watch `erpnext-prod` sync. With 2 nginx replicas in prod,
 
 ## Known limits (honest list for the report)
 
-- The first passwords were committed in clear text, so they are still in the **Git history**.
-  Sealing them does not hide them: change them before any real use.
 - Single node with local-path storage: no high availability, and the volumes live on the PC's disk.
 - ArgoCD polls Git every ~3 min (no webhook, since the cluster is not reachable from GitHub).
 - No backups yet (**week 6**: chart's `jobs.backup` + a CronJob).
