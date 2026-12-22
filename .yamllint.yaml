@@ -1,0 +1,14 @@
+extends: default
+rules:
+  # Long comments, shell scripts and sealed values are fine.
+  line-length: disable
+  document-start: disable
+  # Allow aligned values and "{ cpu: 20m }" style maps.
+  braces:
+    max-spaces-inside: 1
+  colons:
+    max-spaces-after: -1
+  comments:
+    min-spaces-from-content: 1
+  truthy:
+    check-keys: false   # "on:" in GitHub Actions workflows
