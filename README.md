@@ -42,54 +42,21 @@ monitoring: the Windows drive of the host PC was 97.7% full. ERPNext itself was 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    dev([Developer]) -->|pull request| repo[(GitHub<br/>erpnext-gitops)]
-    repo -->|validate, build, test| ci[GitHub Actions]
-    ci -->|push image| ghcr[(ghcr.io)]
-    ci -->|commit new tag| repo
-    chart[(helm.erpnext.com<br/>official chart)]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img src="docs/images/architecture-light.svg" alt="A commit is built and tested by GitHub Actions, pushed to ghcr.io and deployed to dev by ArgoCD. A pull request merged by hand then promotes it to prod.">
+</picture>
 
-    subgraph k3s["K3s cluster (single node)"]
-        subgraph argocd["namespace: argocd"]
-            root[root<br/>App of Apps]
-            appdev[erpnext-dev]
-            appprod[erpnext-prod]
-            appss[sealed-secrets]
-            appmon[monitoring]
-        end
-        ss["Sealed Secrets controller<br/>(kube-system)"]
-        nsdev["namespace: erpnext-dev<br/>erp-dev.localhost"]
-        nsprod["namespace: erpnext-prod<br/>erp.localhost"]
-        nsmon["namespace: monitoring<br/>Prometheus, Grafana<br/>grafana.localhost"]
-    end
-
-    repo -->|polled by ArgoCD| root
-    root --> appdev & appprod & appss & appmon
-    chart --> appdev & appprod
-    appmon --> nsmon
-    nsmon -.->|reads metrics| argocd & nsdev & nsprod
-    ghcr -.->|pulled by| nsdev & nsprod
-    appdev -->|sync + prune + self-heal| nsdev
-    appprod -->|sync release + self-heal| nsprod
-    appss --> ss
-    ss -.->|decrypts passwords| nsdev & nsprod
-```
+- **Blue, steps 1 to 6:** a change is merged, built, tested and deployed to dev without any manual step.
+- **Green, steps 7 and 8:** a person approves a pull request, and prod moves to the new release.
+- **Purple:** the image goes through the registry. Both environments pull it from there.
 
 Inside each environment:
 
-```mermaid
-flowchart LR
-    user([Browser]) --> traefik[Traefik Ingress] --> nginx
-    nginx --> gunicorn[gunicorn<br/>ERPNext web app]
-    nginx --> socketio[socketio<br/>realtime]
-    scheduler --> queue[(Valkey<br/>queue)]
-    gunicorn --> queue
-    queue --> workers[workers<br/>default, short, long]
-    gunicorn --> cache[(Valkey<br/>cache)]
-    gunicorn --> db[(MariaDB 11.8)]
-    workers --> db
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/environment-dark.svg">
+  <img src="docs/images/environment-light.svg" alt="The browser reaches nginx through Traefik. nginx serves gunicorn and socketio. gunicorn and the background workers use Valkey and MariaDB.">
+</picture>
 
 | | dev | prod |
 |---|---|---|
