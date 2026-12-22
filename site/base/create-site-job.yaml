@@ -42,11 +42,12 @@ spec:
               set -uo pipefail
 
               echo "Waiting for sites/common_site_config.json..."
-              for i in $(seq 1 120); do
+              configured() {
                 jq -e '.db_host and .redis_cache and .redis_queue and .webserver_host' \
-                  sites/common_site_config.json >/dev/null 2>&1 && break
-                sleep 5
-              done
+                  sites/common_site_config.json >/dev/null 2>&1
+              }
+              for i in $(seq 1 120); do configured && break; sleep 5; done
+              configured || { echo "ERROR: incomplete after 10 minutes. Read the logs of the configure Job."; exit 1; }
               wait-for-it -t 300 "${DB_HOST}:${DB_PORT}" || exit 1
 
               create_site() {

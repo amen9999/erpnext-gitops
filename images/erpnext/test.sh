@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test of an ERPNext image, with the scripts of the real site Jobs:
-# create a site with the official image, upgrade it to the new image, migrate,
+# create a site with the image that prod runs, upgrade it to the new image, migrate,
 # back it up, lose its files and restore it.
 #
 # Usage: images/erpnext/test.sh <image>
@@ -9,7 +9,7 @@ set -euo pipefail
 
 IMAGE="$1"
 cd "$(dirname "$0")/../.."
-BASE_IMAGE=$(awk '$1 == "FROM" { print $2; exit }' images/erpnext/Dockerfile)
+BASE_IMAGE=$(scripts/set-image.sh prod)
 NAME="erpnext-test-$$"
 SITE=erp-test.localhost
 DB_PASSWORD="test-$RANDOM$RANDOM"   # throwaway, only for this run
@@ -53,7 +53,7 @@ docker run -d --name "$NAME-db" --network "$NAME" -e MARIADB_ROOT_PASSWORD="$DB_
   --innodb-snapshot-isolation=OFF >/dev/null
 docker run -d --name "$NAME-redis" --network "$NAME" valkey/valkey:8-alpine >/dev/null
 
-step "Create a site with the official image"
+step "Create a site with the image of prod: $BASE_IMAGE"
 bench_run "$BASE_IMAGE" "
   ls -1 apps > sites/apps.txt
   jq -n --arg db '$NAME-db' --arg redis 'redis://$NAME-redis:6379' '{db_host: \$db, db_port: 3306,

@@ -52,6 +52,19 @@ kubectl -n erpnext-dev exec -it deploy/erpnext-gunicorn -- \
   bench --site erp-dev.localhost set-admin-password     # asks for the password
 ```
 
+For the MariaDB root password, change it in the database first:
+
+```bash
+kubectl -n erpnext-dev exec -it erpnext-mariadb-sts-0 -- mariadb -u root -p     # asks for the current one
+```
+
+```sql
+ALTER USER 'root'@'%' IDENTIFIED BY '<new password>', 'root'@'localhost' IDENTIFIED BY '<new password>';
+```
+
+Then [seal](#seal-a-value) the same password with `--name erpnext`, as `mariadb-root-password`. ERPNext itself uses
+another database user, so it keeps running.
+
 ## Back up the key
 
 Without the private key, a rebuilt cluster cannot decrypt anything in this repository:
@@ -60,6 +73,9 @@ Without the private key, a rebuilt cluster cannot decrypt anything in this repos
 kubectl -n kube-system get secret \
   -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key.yaml
 ```
+
+The controller adds a new key every 30 days, and seals new values with it. Repeat this backup after sealing
+a value: an older backup may not contain the key it needs.
 
 Keep this file outside Git, for example in a password manager. To restore it:
 

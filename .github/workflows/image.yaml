@@ -41,7 +41,7 @@ jobs:
           PYTHONPATH: .
         run: python3 -m unittest discover -s tests
 
-      # Tags are never reused: <ERPNext version>-<commit>
+      # <ERPNext version>-<commit>. The Push step never overwrites a tag.
       - name: Choose the image name
         id: name
         run: |
@@ -75,7 +75,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          # A second run on the same commit keeps the image that was already deployed.
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "::notice::$IMAGE already exists, keeping it"
+          else
+            docker push "$IMAGE"
+          fi
 
   deploy-dev:
     name: Deploy to dev
