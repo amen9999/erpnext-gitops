@@ -1,0 +1,14 @@
+# Prometheus reads the state of the ArgoCD Applications (Synced, Healthy...)
+# directly from the application controller pod. ArgoCD itself is not changed.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: argocd-application-controller
+spec:
+  namespaceSelector:
+    matchNames: [argocd]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-application-controller
+  podMetricsEndpoints:
+    - port: metrics
