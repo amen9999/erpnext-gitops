@@ -3,6 +3,9 @@
 | Decision | Reason |
 |---|---|
 | Official `frappe/erpnext` chart, pinned to an exact version | It is maintained by the vendor, and pinning makes deployments reproducible. An upgrade is a commit. |
+| Custom image built on the official one | It adds an app without rebuilding ERPNext, so a build takes minutes. The official image is pinned by digest. |
+| CI commits the image tag, ArgoCD deploys it | GitHub needs no access to the cluster, which is not reachable from the Internet anyway. A rollback is a `git revert`. |
+| Dev is automatic, prod needs a pull request | Every image is tried in dev first, and prod gets exactly the same image. |
 | App of Apps | Adding an application means adding a file in `argocd/apps/`. Nothing else is applied by hand. |
 | No prune in prod | A bad commit, such as a deleted file, cannot remove prod resources by itself. |
 | Dedicated AppProject | The ERPNext Applications can only use two repositories and two namespaces. |
@@ -24,5 +27,8 @@ start socketio, and chart 8.0.97 does not set them.
 
 **Own site creation Job.** The chart's Job only checks that the site folder exists. If a first run
 fails halfway, it reports that the site exists although the database is empty. The Job in
-`site/base/` checks the database and repairs the site. It is a `Sync` hook, because a `PostSync`
+`site/base/` checks the database and repairs the site, but never recreates one that holds a company. It is a `Sync` hook, because a `PostSync`
 hook waits for all pods to be healthy.
+
+**Migration after the rollout.** The migrate Job is a `PostSync` hook, because old pods cannot load an
+app that their image does not contain. For a short time, the new code runs on the old schema.

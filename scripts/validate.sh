@@ -23,7 +23,7 @@ step "YAML style"
 yamllint --strict .
 
 step "Shell scripts"
-shellcheck scripts/*.sh
+shellcheck scripts/*.sh images/erpnext/*.sh
 
 step "No plain Kubernetes Secret in Git"
 if git grep -nE '^[[:space:]]*kind:[[:space:]]*["'\'']?Secret["'\'']?[[:space:]]*(#.*)?$' -- '*.yaml' '*.yml'; then
@@ -38,8 +38,8 @@ for env in dev prod; do
   rendered=$(./scripts/render.sh "$env")
   check_schemas - <<<"$rendered"
 
-  # The site Job must run the same ERPNext version as the chart's pods.
-  images=$(grep -oE 'frappe/erpnext:[^"[:space:]]+' <<<"$rendered" | sort -u)
+  # The site Jobs must run the same ERPNext image as the chart's pods.
+  images=$(grep -oE '[a-z0-9./_-]+/erpnext:[^"[:space:]]+' <<<"$rendered" | sort -u)
   [[ $(wc -l <<<"$images") -eq 1 ]] || fail "$env uses several ERPNext images:"$'\n'"$images"
   echo "Image: $images"
 done

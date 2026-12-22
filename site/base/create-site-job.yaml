@@ -6,7 +6,8 @@
 #
 # Logic:
 #   no site folder                  -> bench new-site
-#   folder but DB unusable          -> bench new-site --force (drops + recreates)
+#   folder but DB unusable          -> bench new-site --force (drops + recreates),
+#                                      unless the database holds a company
 #   site OK but erpnext missing     -> bench install-app erpnext
 #   site OK with erpnext            -> nothing to do
 #
@@ -28,7 +29,7 @@ spec:
         supplementalGroups: [1000]
       containers:
         - name: create-site
-          image: frappe/erpnext:v16.64.0      # keep equal to image.tag in envs/common-values.yaml
+          image: frappe/erpnext:v16.64.0      # replaced in site/overlays/<env>/kustomization.yaml
           imagePullPolicy: IfNotPresent
           workingDir: /home/frappe/frappe-bench
           command: ["bash", "-c"]
@@ -54,12 +55,27 @@ spec:
                   --install-app erpnext < /dev/null
               }
 
+              # Prints the number of companies in the site's database, 0 if the table
+              # does not exist. Fails if the database server cannot be queried.
+              count_companies() {
+                local db found
+                db=$(jq -er .db_name "sites/${SITE_NAME}/site_config.json") || { echo 0; return; }
+                query() { MYSQL_PWD="${DB_ROOT_PASSWORD}" mariadb -h "${DB_HOST}" -P "${DB_PORT}" -u root -Nse "$1"; }
+                found=$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${db}' AND table_name='tabCompany'") || return 1
+                if [ "$found" = 0 ]; then echo 0; else query "SELECT COUNT(*) FROM \`${db}\`.tabCompany"; fi
+              }
+
               if [ ! -d "sites/${SITE_NAME}" ]; then
                 echo "Site ${SITE_NAME} not found: creating it."
                 create_site || exit 1
               elif ! apps=$(bench --site "${SITE_NAME}" list-apps 2>&1) || ! grep -q frappe <<<"$apps"; then
                 echo "Site ${SITE_NAME} exists but its database is not usable:"
                 echo "$apps" | tail -5
+                companies=$(count_companies) || { echo "Cannot query the database, giving up."; exit 1; }
+                if [ "$companies" != 0 ]; then
+                  echo "It holds ${companies} company(ies): keeping it. The migrate Job runs next."
+                  exit 0
+                fi
                 echo "Recreating it with --force."
                 create_site --force || exit 1
               elif ! grep -q erpnext <<<"$apps"; then

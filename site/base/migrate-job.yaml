@@ -1,0 +1,69 @@
+# Brings the site in line with the deployed image: installs the apps that the
+# image adds, migrates the database, and turns the scheduler on.
+#
+# Runs as an ArgoCD PostSync hook, so only once every pod runs the new image.
+# The last migrated image is recorded in the site folder: a sync that does not
+# change the image (a new replicaCount for example) skips the migration.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: erpnext-migrate
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: erpnext
+      securityContext:
+        supplementalGroups: [1000]
+      containers:
+        - name: migrate
+          image: frappe/erpnext:v16.64.0      # replaced in site/overlays/<env>/kustomization.yaml
+          imagePullPolicy: IfNotPresent
+          workingDir: /home/frappe/frappe-bench
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+
+              # IMAGE_VERSION is set by images/erpnext/Dockerfile, not by the official image.
+              version="${IMAGE_VERSION:-upstream-$(env/bin/python -c 'import erpnext; print(erpnext.__version__)')}"
+              marker="sites/${SITE_NAME}/.migrated-image"
+
+              if [ "$(cat "$marker" 2>/dev/null)" = "$version" ]; then
+                echo "Site ${SITE_NAME} is already migrated to ${version}."
+              else
+                echo "Backing up the database of ${SITE_NAME}."
+                bench --site "${SITE_NAME}" backup
+
+                ls -1 apps > sites/apps.txt
+                installed=$(bench --site "${SITE_NAME}" execute frappe.get_installed_apps)
+                for app in $(ls -1 apps); do
+                  if ! grep -q "\"${app}\"" <<<"$installed"; then
+                    echo "Installing ${app}."
+                    bench --site "${SITE_NAME}" install-app "$app"
+                  fi
+                done
+
+                echo "Migrating ${SITE_NAME} to ${version}."
+                bench --site "${SITE_NAME}" migrate
+                echo "$version" > "$marker"
+              fi
+
+              bench --site "${SITE_NAME}" enable-scheduler
+          env:
+            - name: SITE_NAME
+              value: erp.example.local      # set per environment in the overlays
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - name: sites-dir
+              mountPath: /home/frappe/frappe-bench/sites
+      volumes:
+        - name: sites-dir
+          persistentVolumeClaim:
+            claimName: erpnext               # the chart's shared "sites" PVC

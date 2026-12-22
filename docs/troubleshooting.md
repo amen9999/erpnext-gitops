@@ -30,4 +30,5 @@ For prod, use `-n erpnext-prod` with another local port, such as `18082`.
 | The browser shows that the site does not exist | The site name in `site/overlays/<env>/kustomization.yaml` and `frappeSiteNameHeader` in `envs/<env>/values.yaml` must match. |
 | Volume claim stays `Pending` | Check that the `local-path` storage class exists and that the access mode is `ReadWriteOnce`. |
 | Pods are `OOMKilled` | Check `kubectl top pods -A`, then raise the limits in `envs/<env>/values.yaml`. |
-| Scheduled jobs do not run | The scheduler may be disabled on the site. Run `bench --site erp-dev.localhost enable-scheduler` in the `erpnext-gunicorn` pod. |
+| Scheduled jobs do not run | The `erpnext-migrate` Job enables the scheduler after each sync. Read `kubectl -n erpnext-dev logs job/erpnext-migrate`. |
+| Pods in `ImagePullBackOff` on a `ghcr.io` image | The package is not public. See [One-time setup](image-pipeline.md#one-time-setup). |
