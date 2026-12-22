@@ -11,13 +11,15 @@ This repository is the single source of truth for an [ERPNext](https://github.co
 platform running on [K3s](https://k3s.io). [ArgoCD](https://argo-cd.readthedocs.io) watches it and
 keeps two environments, **dev** and **prod**, in sync with what is committed here.
 
-- **Continuous deployment:** a commit on `main` is live a few minutes later, with no `kubectl apply`.
+- **Continuous deployment:** a commit on `main` is live in dev a few minutes later, with no `kubectl apply`.
+  Prod waits for an approved pull request.
 - **Tested images:** a custom ERPNext image is built, tested on a real site and deployed to dev by CI.
 - **Controlled releases:** prod runs a tagged release, which changes only through a pull request.
 - **Daily backups:** database and files, on their own volume, with a restore tested in CI.
 - **Self-healing:** manual changes in the cluster are detected and reverted.
 - **App of Apps:** one manifest bootstraps everything else.
 - **Encrypted secrets:** passwords are committed only as Sealed Secrets.
+- **Network isolation:** network policies stop dev and prod from reaching each other.
 - **Monitoring:** Prometheus and Grafana show the state of ArgoCD, ERPNext and the backups, with alerts.
 - **Checked changes:** CI renders and validates every manifest on each pull request.
 
