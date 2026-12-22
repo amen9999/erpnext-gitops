@@ -5,7 +5,7 @@ From an empty Linux or WSL2 machine to ERPNext managed by ArgoCD.
 ## Requirements
 
 - 16 GB of RAM. Dev and prod together request about 3.5 GB.
-- About 25 GB of free disk for the volumes, plus the container images.
+- About 40 GB of free disk for the volumes, plus the container images.
 - `git`, `curl`, Helm 3 and [`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal).
 
 ## 1. Install K3s

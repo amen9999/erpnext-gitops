@@ -42,7 +42,9 @@ ArgoCD redeploys the previous state, and Git keeps the history of the incident a
 
 ## Promote from dev to prod
 
-For a new image:
+Prod runs a release: a tag of this repository. Promoting creates a new release from `main`, with the image
+of dev, the shared settings in `envs/common-values.yaml` and `site/base/`, and the prod settings in
+`envs/prod/` and `site/overlays/prod/`.
 
 1. Check that dev works and that its `erpnext-migrate` Job succeeded:
 
@@ -50,8 +52,8 @@ For a new image:
    kubectl -n erpnext-dev logs job/erpnext-migrate
    ```
 
-2. On GitHub, open *Actions > Promote to prod > Run workflow*. It opens a pull request that gives prod
-   the image of dev. The workflow checks do not start by themselves on this pull request, because it
+2. On GitHub, open *Actions > Promote to prod > Run workflow*. It tags a release and opens a pull
+   request that points prod to it, with the list of changes. The workflow checks do not start by themselves on this pull request, because it
    is opened by GitHub Actions.
 3. Merge it, then follow the rollout:
 
@@ -59,7 +61,12 @@ For a new image:
    kubectl -n erpnext-prod rollout status deploy/erpnext-gunicorn
    ```
 
-For any other setting, copy it from `envs/dev/values.yaml` to `envs/prod/values.yaml` in a pull request.
+To change a prod setting, edit `envs/prod/values.yaml` on `main`, then promote. Until then, prod does not
+see it. The Application itself (`argocd/apps/erpnext-prod.yaml`, with the chart version) is not part of a
+release and applies directly.
+
+To go back to the previous release, revert the promotion pull request. Read the warning in
+[Roll back](#roll-back) first if the image changed.
 
 ## Upgrade ERPNext
 

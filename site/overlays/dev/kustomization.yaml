@@ -1,4 +1,4 @@
-# Site creation and migration for the dev environment (namespace erpnext-dev,
+# Site creation, migration and backup for the dev environment (namespace erpnext-dev,
 # set by the ArgoCD Application).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -19,4 +19,11 @@ patches:
     patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/env/0/value
+        value: erp-dev.localhost
+  - target:
+      kind: CronJob
+      name: erpnext-backup
+    patch: |-
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/0/value
         value: erp-dev.localhost

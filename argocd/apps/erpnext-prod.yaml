@@ -1,19 +1,25 @@
 # ERPNext prod environment.
-# prod: automatic sync + self-heal, but prune is OFF so a bad commit
-# can never delete prod resources by itself (deletions are done by hand
-# from the ArgoCD UI after review).
+# prod: automatic sync + self-heal, but a commit can never delete it:
+#   - prune is OFF, so a resource removed from Git stays in the cluster
+#   - Prune=false,Delete=false below, and no resources-finalizer: if this file
+#     is deleted, the root app keeps the Application and all its resources
+# Deletions are done by hand after review.
+#
+# prod does not follow main. Both Git sources point to a release: the promote
+# workflow tags main and moves targetRevision through a pull request. Change it
+# with scripts/set-release.sh, never by hand.
 #
 # Multi-source Application:
 #   source 1 = the official chart, pinned to an exact version
 #   source 2 = this Git repo, only used as "$values" to read our values files
-#   source 3 = this Git repo, site/overlays/prod: the site creation Job
+#   source 3 = this Git repo, site/overlays/prod: the site Jobs and backups
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: erpnext-prod
   namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   project: erpnext
   sources:
@@ -26,11 +32,11 @@ spec:
           - $values/envs/common-values.yaml
           - $values/envs/prod/values.yaml
     - repoURL: https://github.com/amen9999/erpnext-gitops.git
-      targetRevision: main
+      targetRevision: 3960c6a9b127f12d132099bd364f6ff815f2ea41   # release
       ref: values
     - repoURL: https://github.com/amen9999/erpnext-gitops.git
-      targetRevision: main
-      path: site/overlays/prod       # our create-site Job (Kustomize)
+      targetRevision: 3960c6a9b127f12d132099bd364f6ff815f2ea41   # release
+      path: site/overlays/prod       # our site Jobs and backups (Kustomize)
   destination:
     server: https://kubernetes.default.svc
     namespace: erpnext-prod

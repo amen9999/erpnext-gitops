@@ -4,6 +4,9 @@
 # Runs as an ArgoCD PostSync hook, so only once every pod runs the new image.
 # The last migrated image is recorded in the site folder: a sync that does not
 # change the image (a new replicaCount for example) skips the migration.
+#
+# The backup is taken once per migration, before the first try. A retry keeps it
+# and does not replace it with a backup of a half-migrated database.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -36,8 +39,20 @@ spec:
               if [ "$(cat "$marker" 2>/dev/null)" = "$version" ]; then
                 echo "Site ${SITE_NAME} is already migrated to ${version}."
               else
-                echo "Backing up the database of ${SITE_NAME}."
-                bench --site "${SITE_NAME}" backup
+                pending="sites/${SITE_NAME}/.migrating-image"
+                if [ "$(cat "$pending" 2>/dev/null)" = "$version" ]; then
+                  echo "Retry of a failed migration: keeping the backup taken before the first try."
+                else
+                  echo "Backing up ${SITE_NAME}."
+                  dir=/backups/pre-migrate
+                  name="$(date -u +%Y%m%d-%H%M%S)-${version}"
+                  rm -rf "$dir"/.tmp-*
+                  mkdir -p "$dir"
+                  bench --site "${SITE_NAME}" backup --with-files --backup-path "$dir/.tmp-$name"
+                  mv "$dir/.tmp-$name" "$dir/$name"
+                  ls -1d "$dir"/*/ | sort | head -n -5 | xargs -r rm -rf    # keep the last 5
+                  echo "$version" > "$pending"
+                fi
 
                 ls -1 apps > sites/apps.txt
                 installed=$(bench --site "${SITE_NAME}" execute frappe.get_installed_apps)
@@ -51,6 +66,7 @@ spec:
                 echo "Migrating ${SITE_NAME} to ${version}."
                 bench --site "${SITE_NAME}" migrate
                 echo "$version" > "$marker"
+                rm -f "$pending"
               fi
 
               bench --site "${SITE_NAME}" enable-scheduler
@@ -63,7 +79,12 @@ spec:
           volumeMounts:
             - name: sites-dir
               mountPath: /home/frappe/frappe-bench/sites
+            - name: backups
+              mountPath: /backups
       volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: erpnext-backups
         - name: sites-dir
           persistentVolumeClaim:
             claimName: erpnext               # the chart's shared "sites" PVC

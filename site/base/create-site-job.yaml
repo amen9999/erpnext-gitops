@@ -8,6 +8,10 @@
 #   no site folder                  -> bench new-site
 #   folder but DB unusable          -> bench new-site --force (drops + recreates),
 #                                      unless the database holds a company
+#   any case above, but a database
+#   on the server holds a company,
+#   or a backup exists              -> stop with an error: data was lost,
+#                                      restore it (docs/backups.md)
 #   site OK but erpnext missing     -> bench install-app erpnext
 #   site OK with erpnext            -> nothing to do
 #
@@ -55,17 +59,41 @@ spec:
                   --install-app erpnext < /dev/null
               }
 
+              query() { MYSQL_PWD="${DB_ROOT_PASSWORD}" mariadb -h "${DB_HOST}" -P "${DB_PORT}" -u root -Nse "$1"; }
+
               # Prints the number of companies in the site's database, 0 if the table
               # does not exist. Fails if the database server cannot be queried.
               count_companies() {
                 local db found
                 db=$(jq -er .db_name "sites/${SITE_NAME}/site_config.json") || { echo 0; return; }
-                query() { MYSQL_PWD="${DB_ROOT_PASSWORD}" mariadb -h "${DB_HOST}" -P "${DB_PORT}" -u root -Nse "$1"; }
                 found=$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${db}' AND table_name='tabCompany'") || return 1
                 if [ "$found" = 0 ]; then echo 0; else query "SELECT COUNT(*) FROM \`${db}\`.tabCompany"; fi
               }
 
+              # A new site gets a new, empty database. If a database with company data or a
+              # backup already exists, files or data were lost: an empty site would hide it.
+              refuse_if_data_exists() {
+                local schemas schema count
+                schemas=$(query "SELECT table_schema FROM information_schema.tables WHERE table_name='tabCompany'") \
+                  || { echo "Cannot query the database, giving up."; exit 1; }
+                for schema in $schemas; do
+                  count=$(query "SELECT COUNT(*) FROM \`${schema}\`.tabCompany") \
+                    || { echo "Cannot read database ${schema}, giving up."; exit 1; }
+                  if [ "$count" != 0 ]; then
+                    echo "ERROR: database ${schema} holds ${count} company(ies), but the files of ${SITE_NAME} are missing or damaged."
+                    echo "Not creating an empty site: see docs/backups.md."
+                    exit 1
+                  fi
+                done
+                if ls -1d /backups/*/*/ 2>/dev/null; then
+                  echo "ERROR: ${SITE_NAME} is missing or unusable, but the backups above exist."
+                  echo "Not creating an empty site: see docs/backups.md."
+                  exit 1
+                fi
+              }
+
               if [ ! -d "sites/${SITE_NAME}" ]; then
+                refuse_if_data_exists
                 echo "Site ${SITE_NAME} not found: creating it."
                 create_site || exit 1
               elif ! apps=$(bench --site "${SITE_NAME}" list-apps 2>&1) || ! grep -q frappe <<<"$apps"; then
@@ -76,6 +104,7 @@ spec:
                   echo "It holds ${companies} company(ies): keeping it. The migrate Job runs next."
                   exit 0
                 fi
+                refuse_if_data_exists
                 echo "Recreating it with --force."
                 create_site --force || exit 1
               elif ! grep -q erpnext <<<"$apps"; then
@@ -110,7 +139,15 @@ spec:
           volumeMounts:
             - name: sites-dir
               mountPath: /home/frappe/frappe-bench/sites
+            # Also makes local-path create the volume. Otherwise it stays Pending, and
+            # ArgoCD waits for it before it starts the migrate Job.
+            - name: backups
+              mountPath: /backups
+              readOnly: true
       volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: erpnext-backups
         - name: sites-dir
           persistentVolumeClaim:
             claimName: erpnext               # the chart's shared "sites" PVC

@@ -1,0 +1,76 @@
+# Daily backup of the site: database, uploaded files and site_config.json (which
+# holds the encryption key). See docs/backups.md for the restore.
+#
+# The backups have their own volume, so they survive the loss of the "sites"
+# volume. On this single node both are on the same disk: copy them elsewhere too.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: erpnext-backups
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: erpnext-backup
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Africa/Tunis
+  # The PC is often off at night: a missed backup runs when the cluster is back.
+  startingDeadlineSeconds: 72000
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: erpnext
+          securityContext:
+            supplementalGroups: [1000]
+          containers:
+            - name: backup
+              image: frappe/erpnext:v16.64.0      # replaced in site/overlays/<env>/kustomization.yaml
+              imagePullPolicy: IfNotPresent
+              workingDir: /home/frappe/frappe-bench
+              command: ["bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  dir=/backups/daily
+                  name="$(date -u +%Y%m%d-%H%M%S)"
+                  rm -rf "$dir"/.tmp-*
+                  mkdir -p "$dir"
+                  # Written under a temporary name: a folder without ".tmp-" is complete.
+                  bench --site "${SITE_NAME}" backup --with-files --backup-path "$dir/.tmp-$name"
+                  mv "$dir/.tmp-$name" "$dir/$name"
+                  ls -1d "$dir"/*/ | sort | head -n -7 | xargs -r rm -rf    # keep the last 7
+                  du -sh "$dir"/*/
+              env:
+                - name: SITE_NAME
+                  value: erp.example.local      # set per environment in the overlays
+              resources:
+                requests: { cpu: 50m, memory: 256Mi }
+                limits: { memory: 1Gi }
+              volumeMounts:
+                - name: sites-dir
+                  mountPath: /home/frappe/frappe-bench/sites
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: sites-dir
+              persistentVolumeClaim:
+                claimName: erpnext               # the chart's shared "sites" PVC
+            - name: backups
+              persistentVolumeClaim:
+                claimName: erpnext-backups
