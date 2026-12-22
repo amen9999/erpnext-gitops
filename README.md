@@ -57,13 +57,6 @@ monitoring: the Windows drive of the host PC was 97.7% full. ERPNext itself was 
 
 Arrows show where the data goes. ArgoCD and K3s start every download: GitHub never connects to the cluster.
 
-Inside each environment:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/environment-dark.svg">
-  <img src="docs/images/environment-light.svg" alt="The browser reaches nginx through Traefik. nginx serves gunicorn and socketio. gunicorn and the background workers use Valkey and MariaDB.">
-</picture>
-
 | | dev | prod |
 |---|---|---|
 | Namespace | `erpnext-dev` | `erpnext-prod` |
