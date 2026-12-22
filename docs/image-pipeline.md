@@ -24,7 +24,7 @@ CI has no access to the cluster. It only writes to Git, and ArgoCD pulls from Gi
 | Point prod to a release | [`set-release.sh`](../scripts/set-release.sh) |
 | Migrate the site after a rollout | [`migrate-job.yaml`](../site/base/migrate-job.yaml) |
 
-Images are named `ghcr.io/amen9999/erpnext:<ERPNext version>-<commit>`. A tag is never reused, so Git
+Images are named `ghcr.io/amen9999/erpnext:<ERPNext version>-<commit>`. A tag is never overwritten, so Git
 always says exactly which code runs in each environment.
 
 ## The custom app
@@ -47,8 +47,8 @@ two site Jobs, and remove the visibility check from `image.yaml`. Never commit t
 
 ## What the test covers
 
-[`test.sh`](../images/erpnext/test.sh) starts MariaDB and Valkey, creates a site with the official
-image, then upgrades it to the new image with the scripts of the real Kubernetes Jobs. It checks that:
+[`test.sh`](../images/erpnext/test.sh) starts MariaDB and Valkey, creates a site with the image
+that prod runs, then upgrades it to the new image with the scripts of the real Kubernetes Jobs. It checks that:
 
 - the app is installed, the database migrated and the scheduler enabled
 - the tax ID hook works on a real document
