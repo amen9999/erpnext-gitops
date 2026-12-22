@@ -9,6 +9,7 @@
 | App of Apps | Adding an application means adding a file in `argocd/apps/`. Nothing else is applied by hand. |
 | Prod cannot be deleted by a commit | The prod Application does not prune its resources. It also has no `resources-finalizer`, and has `Prune=false,Delete=false`, so deleting its file in Git leaves prod running. |
 | Dedicated AppProject | The ERPNext Applications can only use two repositories and two namespaces. |
+| Network policies in each environment | Without them, a dev pod can reach the prod database. Each environment only accepts its own pods, and Traefik on nginx. K3s enforces them without an extra component. |
 | MariaDB 11.8 through the chart's `mariadb-sts` | The MariaDB client in recent ERPNext images requires TLS. MariaDB enables it by default since 11.4; the chart's default, 10.6, does not. |
 | `local-path` storage with `ReadWriteOnce` | The chart asks for `ReadWriteMany`, which needs NFS. On a single node, all pods can share a `ReadWriteOnce` volume. This does not work on several nodes. |
 | Monitoring in the `default` project | It installs CRDs and cluster roles, which the ERPNext AppProject forbids. |

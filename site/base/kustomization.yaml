@@ -4,3 +4,4 @@ resources:
   - create-site-job.yaml
   - migrate-job.yaml
   - backup.yaml
+  - network-policy.yaml

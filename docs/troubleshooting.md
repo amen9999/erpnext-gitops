@@ -27,6 +27,7 @@ For prod, use `-n erpnext-prod` with another local port, such as `18082`.
 | `SSL is required, but the server does not support it` | MariaDB is older than 11.4. Check `mariadb-sts.image.tag` in `envs/common-values.yaml`. |
 | `erpnext-create-site` failed | Read `kubectl -n erpnext-dev logs job/erpnext-create-site`, then click **Sync** in ArgoCD to run it again. If it ran out of memory, raise its limit in `site/base/create-site-job.yaml`. |
 | `erpnext-create-site` stops with "Not creating an empty site" | The site files or the database were lost. Follow [Restore](backups.md#restore). Do not delete the database. |
+| A pod of another namespace cannot reach ERPNext or its database | Expected: `site/base/network-policy.yaml` refuses it. Add a rule there if the access is needed. |
 | A change on `main` does not reach prod | Prod runs a release. See [Promote](operations.md#promote-from-dev-to-prod). |
 | socketio in `CrashLoopBackOff`, asking for `webserver_host` | The configure Job did not finish. Read `kubectl -n erpnext-dev logs job/erpnext-configure-bench-v2`, then delete the socketio pod. |
 | The browser shows that the site does not exist | The site name in `site/overlays/<env>/kustomization.yaml` and `frappeSiteNameHeader` in `envs/<env>/values.yaml` must match. |

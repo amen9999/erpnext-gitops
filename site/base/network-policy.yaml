@@ -1,0 +1,39 @@
+# Isolates the environment: without these rules, any pod of the cluster could
+# reach its database and its job queue, for example a dev pod could reach prod.
+#
+# Only incoming traffic is limited. Outgoing traffic (DNS, e-mail, webhooks) is
+# free, but the other environment refuses it.
+#
+# "kubectl port-forward", "kubectl exec" and the health checks still work: they
+# come from the node, not from another pod. Prometheus does not connect to these
+# pods either, it reads their metrics from the kubelet and kube-state-metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+spec:
+  podSelector: {}                # every pod, so everything else is refused
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: erpnext-nginx
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 8080
