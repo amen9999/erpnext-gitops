@@ -3,8 +3,8 @@
 
 # Updated by CI after each image build. To change it by hand: scripts/set-image.sh
 image:
-  repository: frappe/erpnext
-  tag: v16.64.0
+  repository: ghcr.io/amen9999/erpnext
+  tag: v16.64.0-9f3c532
 
 # Frappe picks the site from the Host header. Forcing it to the site name
 # means the app also works through "kubectl port-forward".

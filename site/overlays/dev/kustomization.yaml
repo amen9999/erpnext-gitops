@@ -9,8 +9,8 @@ resources:
 # Written by scripts/set-image.sh, together with image: in envs/dev/values.yaml.
 images:
   - name: frappe/erpnext
-    newName: frappe/erpnext
-    newTag: v16.64.0
+    newName: ghcr.io/amen9999/erpnext
+    newTag: v16.64.0-9f3c532
 
 patches:
   - target:
