@@ -1,0 +1,17 @@
+# Grafana admin login, encrypted with kubeseal. Safe to commit: only the
+# controller in this cluster can decrypt it. Written by
+# scripts/seal-grafana-password.sh, see docs/monitoring.md.
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: grafana-admin
+  namespace: monitoring
+spec:
+  encryptedData:
+    admin-user: AgBOYj8jAfAyCe23PXzu6UfLsgit8BwwGUFKy7v8tEKsB5mZ3s0OM5oJsZOKx6GqvLGR/TNUTzNEuepH/Rx0zZjz7PSxlI0fSKRJYc630Uq1tYJfZ3v9Ro3KaxkauSdjqdw+aKbWYJkVqNmyzgQzX/zFCKt76QAdujf2SsRIsB2ERFB9fwpUYUAF+Wi049PR3AaSQEjvYfQYtMFhxI+S7YjM2R3l1B2p/utDqET/zVVogLWRwaXTu2l97GXe1Di5bgSgDYjP3s5M6YxuyuZ4ZO/9ujR+E7NmY9i0OTmJXbIuGQtwlUcfJkt/S2iZmfyXNir/vdUQqmZkXDiVV7j69PaSPWe5+WeANpvzkqhsAQQP6xWRd2zK4tzqgHqFPj3Jg9s6mnjayD/ad83VlH4xid/Yj/iGWnYbxT3pMgu/4071K9m/FHPNOo/Bjosu4b3V27sV4mkGyUIx+6KUeB+pLyx+8p064OX5rWxu18jKf4kZa6XFwCAqMRkW/+4bZYNj5QGaFPyI2CCpywbWGkTcyXQgmgHKlEK9uP8NAV79d800rbWEC7ArBnkcfJn1+7BMy756oz7yphwY42cWzin1YVQVjmUkPenEQtDIjy1BLYxMOtFoagVyG5N/eSx/hGjein+D/jq8Q+AS1x4yIKgGW/NQ0IsRSkLpF4/PXgwNRfjd2585GMwr9HRXbU0tBAn8nPUtZCdOug==
+    admin-password: AgAoa4/R6gxcxs49G0J18BxEWIGDveMD3XEfLxPsNIGD4fPVJ2JK7MQNMhYJkDUVJATuohPTAh8yneUAQJ19c/mzCu27lRtYJItvvx5irBGyAf2hNR/4m9/ycjYGeBCwWqmyalyqNvfz/sl3s8xVAT26kHYkADPC9yu+Oj2MRxr/eskaR+eGL01XpG+wP5CqtyqmpfoXhEoVov2L06b+GOqlBgcbIFUJyCqSAJrxx8mTs2VdBuqFn9pEjQBERHgm6XNHgFERaptKqtznJzJPoxD2IqJzAXD9+OTiM3wz5c2p+LHdTKTpYPug/OH7fhCOddI6WD/PuybDp23lJjyQ8I6RKs2K0YPj7WMqr85YtqWXW5+98v55QHRqem5bPEMqeqLmCEcA08toU4LHHZEyH7avJKvS19NOf/O03Czp8L44KW5VAu/4INI9DJiiFanBdCjzEs7/DU4e0hsECyVe4gp46kKVnUWN7xK0WiMTX4lxDAnhniFo677oyT1qSO1UA+0coPQsgWqSmtHjGy4p15GGZM8vL471MHA9rqPWueH0SJWTpP+36wzYbU9gCUhIVyrUiE0fUEU1lTm1GkM//opr+Org9rRymYD8s47Ci6d7NtlT+j8bwnsoBKbaEPOBDhWqEkMpWbn2UwfgW59Aa6f7zCva4RRvRZcQ/1cERIBqELeS/NDBGqORYD20Jmp7iI9t+09sheRjPcerDkh0Wo9CzBs3rxvO3DcpU9Ky6mMVWA==
+  template:
+    metadata:
+      name: grafana-admin
+      namespace: monitoring
+    type: Opaque
