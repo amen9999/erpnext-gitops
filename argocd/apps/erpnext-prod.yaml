@@ -32,10 +32,10 @@ spec:
           - $values/envs/common-values.yaml
           - $values/envs/prod/values.yaml
     - repoURL: https://github.com/amen9999/erpnext-gitops.git
-      targetRevision: prod-2.1   # release
+      targetRevision: prod-3.1   # release
       ref: values
     - repoURL: https://github.com/amen9999/erpnext-gitops.git
-      targetRevision: prod-2.1   # release
+      targetRevision: prod-3.1   # release
       path: site/overlays/prod       # our site Jobs and backups (Kustomize)
   destination:
     server: https://kubernetes.default.svc
