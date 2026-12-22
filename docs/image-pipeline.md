@@ -21,6 +21,7 @@ CI has no access to the cluster. It only writes to Git, and ArgoCD pulls from Gi
 | Build, test, push, deploy to dev | [`image.yaml`](../.github/workflows/image.yaml) |
 | Open the pull request for prod | [`promote.yaml`](../.github/workflows/promote.yaml) |
 | Write a tag in the chart values and in the site Jobs | [`set-image.sh`](../scripts/set-image.sh) |
+| Point prod to a release | [`set-release.sh`](../scripts/set-release.sh) |
 | Migrate the site after a rollout | [`migrate-job.yaml`](../site/base/migrate-job.yaml) |
 
 Images are named `ghcr.io/amen9999/erpnext:<ERPNext version>-<commit>`. A tag is never reused, so Git
@@ -53,6 +54,7 @@ image, then upgrades it to the new image with the scripts of the real Kubernetes
 - the tax ID hook works on a real document
 - a second sync does not migrate again
 - a broken site that holds company data is never recreated
+- a lost site is never replaced by an empty one, and is restored from the daily backup
 
 Run it locally with:
 
@@ -64,8 +66,7 @@ images/erpnext/test.sh local/erpnext:test
 ## Migration
 
 `erpnext-migrate` is an ArgoCD `PostSync` hook: it starts once all pods run the new image. It backs up
-the database, installs missing apps, runs `bench migrate` and enables the scheduler. It does nothing
+the site, installs missing apps, runs `bench migrate` and enables the scheduler. It does nothing
 more than the last step when the image has not changed.
 
-Backups are in `sites/<site>/private/backups`, on the same volume as the site. They protect against a
-bad migration, not against the loss of the disk.
+If a migration fails, the next try keeps the first backup. See [Backups and restore](backups.md).

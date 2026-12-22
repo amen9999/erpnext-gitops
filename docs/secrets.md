@@ -23,7 +23,8 @@ printf '%s' "$PASSWORD" | kubeseal --raw \
 unset PASSWORD
 ```
 
-Paste the output as the value of the key in `encryptedData`, then commit and push.
+Paste the output as the value of the key in `encryptedData`, then commit and push. For prod, also
+[promote](operations.md#promote-from-dev-to-prod): prod reads its secrets from its release.
 
 ## Set up a new cluster
 

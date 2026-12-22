@@ -1,7 +1,8 @@
 name: Promote to prod
 
-# Started by hand once dev is validated: opens a pull request that gives prod
-# the image that dev runs. Merging it is the approval, ArgoCD then deploys it.
+# Started by hand once dev is validated: tags main as a release, with the image
+# that dev runs, and opens a pull request that makes prod follow this release.
+# Merging it is the approval, ArgoCD then deploys it.
 on:
   workflow_dispatch:
 
@@ -21,34 +22,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0   # to compare with the release that prod runs
 
-      - name: Copy the image of dev to prod
+      - name: Tag a release and point prod to it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(./scripts/set-image.sh prod)
+          previous=$(./scripts/set-release.sh)
           image=$(./scripts/set-image.sh dev)
-          if [[ "$previous" == "$image" ]]; then
-            echo "::notice::prod already runs $image"
-            exit 0
-          fi
-          ./scripts/set-image.sh prod "$image"
-
-          tag="${image##*:}"
-          branch="promote/$tag"
+          release="prod-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --create "$branch"
-          git commit --all --message "prod: deploy ${image##*/}"
-          git push --force origin "$branch"
+          git switch --create "promote/$release"
+
+          # 1. The release: main as it is now, with the image of dev in prod.
+          ./scripts/set-image.sh prod "$image"
+          git diff --quiet || git commit --all --message "prod: use ${image##*/}"
+
+          # What prod reads from Git: its values and its site Jobs.
+          changes=$(git diff --stat "$previous" HEAD -- envs/common-values.yaml envs/prod site/base site/overlays/prod)
+          if [[ -z "$changes" ]]; then
+            echo "::notice::prod already runs $image with the same settings"
+            exit 0
+          fi
+          git tag "$release"
+
+          # 2. Point prod to this release.
+          ./scripts/set-release.sh "$release"
+          git commit --all --message "prod: deploy $release"
+          git push origin "$release" "promote/$release"
 
           cat > /tmp/body.md <<EOF
-          Deploy to prod the image that dev runs.
+          Deploy \`$release\` to prod: the image that dev runs, and the current settings of \`main\`.
 
-          | | Image |
-          |---|---|
-          | Now | \`$previous\` |
-          | After | \`$image\` |
+          - Image: \`$image\`
+          - [All changes since the release that prod runs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$release)
+
+          \`\`\`text
+          $changes
+          \`\`\`
 
           Before merging, check on dev that:
 
@@ -56,10 +68,10 @@ jobs:
           - [ ] the \`erpnext-migrate\` Job succeeded
           - [ ] login and the main screens work
 
-          After the merge, ArgoCD rolls out the image, then backs up and migrates the prod database.
+          After the merge, ArgoCD rolls out the release. If the image changed, it then backs up and migrates the prod database.
           EOF
-          if ! gh pr create --base main --head "$branch" \
-            --title "prod: deploy ${image##*/}" --body-file /tmp/body.md; then
-            echo "::error::Could not open the pull request. Allow it in Settings > Actions > General, or open it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch"
+          if ! gh pr create --base main --head "promote/$release" \
+            --title "prod: deploy $release (${image##*/})" --body-file /tmp/body.md; then
+            echo "::error::Could not open the pull request. Allow it in Settings > Actions > General, or open it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/promote/$release"
             exit 1
           fi

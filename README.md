@@ -13,7 +13,8 @@ keeps two environments, **dev** and **prod**, in sync with what is committed her
 
 - **Continuous deployment:** a commit on `main` is live a few minutes later, with no `kubectl apply`.
 - **Tested images:** a custom ERPNext image is built, tested on a real site and deployed to dev by CI.
-- **Controlled releases:** prod gets the image of dev through a pull request.
+- **Controlled releases:** prod runs a tagged release, which changes only through a pull request.
+- **Daily backups:** database and files, on their own volume, with a restore tested in CI.
 - **Self-healing:** manual changes in the cluster are detected and reverted.
 - **App of Apps:** one manifest bootstraps everything else.
 - **Encrypted secrets:** passwords are committed only as Sealed Secrets.
@@ -48,7 +49,7 @@ flowchart LR
     chart --> appdev & appprod
     ghcr -.->|pulled by| nsdev & nsprod
     appdev -->|sync + prune + self-heal| nsdev
-    appprod -->|sync + self-heal| nsprod
+    appprod -->|sync release + self-heal| nsprod
     appss --> ss
     ss -.->|decrypts passwords| nsdev & nsprod
 ```
@@ -72,6 +73,7 @@ flowchart LR
 |---|---|---|
 | Namespace | `erpnext-dev` | `erpnext-prod` |
 | Host | `erp-dev.localhost` | `erp.localhost` |
+| Follows | `main` | a release tag, changed by pull request |
 | Sync | automatic | automatic |
 | Self-heal | yes | yes |
 | Prune (delete what is removed from Git) | yes | no, deletions are reviewed by hand |
@@ -94,18 +96,20 @@ flowchart LR
 │   ├── dev/values.yaml          # Sizing and host for dev
 │   └── prod/values.yaml         # Sizing and host for prod
 ├── images/erpnext/              # Custom image: Dockerfile, app and end-to-end test
-├── site/                        # Kustomize: site creation and migration Jobs, sealed passwords
+├── site/                        # Kustomize: site creation, migration and backup Jobs, sealed passwords
 │   ├── base/
 │   └── overlays/{dev,prod}/
 ├── scripts/
 │   ├── render.sh                # Preview what ArgoCD applies
 │   ├── set-image.sh             # Change the image of one environment
+│   ├── set-release.sh           # Change the release that prod runs
 │   └── validate.sh              # Run the CI checks locally
 └── docs/                        # Guides, see below
 ```
 
 The Helm chart is not copied here. Each ERPNext Application combines three sources: the official
-chart at a pinned version, the values files in `envs/`, and the Kustomize overlay in `site/`.
+chart at a pinned version, the values files in `envs/`, and the Kustomize overlay in `site/`. Dev reads
+the last two from `main`, prod from a release.
 
 ## Quick start
 
@@ -115,6 +119,7 @@ The [getting started guide](docs/getting-started.md) covers installing K3s and A
 The committed passwords can only be decrypted by the original cluster. To deploy your own copy:
 
 1. Fork the repository and replace `amen9999/erpnext-gitops` with your fork in `bootstrap/` and `argocd/`.
+   In `argocd/apps/erpnext-prod.yaml`, set both `# release` lines to `main` until your first promotion.
 2. Apply the root Application. ArgoCD creates everything else from Git:
 
    ```bash
@@ -138,7 +143,7 @@ On WSL2, see [Access from Windows](docs/troubleshooting.md#access-from-windows-w
 | Self-heal | `kubectl scale` by hand | ArgoCD restores the value from Git |
 | Rollback | `git revert` and push | The previous state is redeployed |
 | Release | Change the app in `images/` and push | CI tests the image, then ArgoCD deploys it to dev |
-| Promote | Run the *Promote to prod* workflow and merge its pull request | Prod gets the image of dev |
+| Promote | Run the *Promote to prod* workflow and merge its pull request | Prod gets the image of dev and the current settings |
 
 The steps and expected output are in [GitOps operations](docs/operations.md).
 
@@ -163,6 +168,7 @@ Run the main checks locally with `./scripts/validate.sh`.
 | [Getting started](docs/getting-started.md) | Install K3s and ArgoCD, bootstrap, first login |
 | [GitOps operations](docs/operations.md) | Deploy, self-heal, roll back, promote, upgrade |
 | [Image pipeline](docs/image-pipeline.md) | Custom image, tests, deployment to dev, promotion |
+| [Backups and restore](docs/backups.md) | Daily backups, copy to another disk, restore |
 | [Secrets](docs/secrets.md) | Seal, rotate and back up secrets |
 | [Design decisions](docs/design-decisions.md) | Technical choices and the reasons behind them |
 | [Troubleshooting](docs/troubleshooting.md) | WSL2 access and common errors |
@@ -171,7 +177,7 @@ Run the main checks locally with `./scripts/validate.sh`.
 
 - Single node with `local-path` storage: no high availability, and data lives on one disk.
 - ArgoCD polls Git, because GitHub cannot reach the cluster to send a webhook.
-- [ ] Scheduled backups and a restore test
+- Backups are on the same disk as the data until you [copy them elsewhere](docs/backups.md).
 - [ ] Monitoring with Prometheus and Grafana
 
 ## License
