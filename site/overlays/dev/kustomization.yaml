@@ -10,7 +10,7 @@ resources:
 images:
   - name: frappe/erpnext
     newName: ghcr.io/amen9999/erpnext
-    newTag: v16.64.0-3fa49ce
+    newTag: v16.64.0-b6fba27
 
 patches:
   - target:
