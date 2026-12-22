@@ -86,7 +86,12 @@ kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-passwor
 ```
 
 In *Dashboards*, open **ERPNext GitOps**. It shows the ArgoCD applications, ERPNext, the last backup,
-the alerts, and the memory and CPU used. The *Kubernetes / Compute Resources* dashboards give more detail.
+the alerts, and the memory, CPU and disks used. The *Kubernetes / Compute Resources* dashboards give more
+detail.
+
+Two panels show the disks. *Virtual Linux disk used* is the disk of the WSL2 virtual machine. *Windows
+drive C:* is the real disk of the PC, which holds the virtual one. The virtual disk can look almost empty
+while C: is full, so watch C: first. Outside WSL2, the C: panel shows *No data*.
 
 ## Alerts
 
