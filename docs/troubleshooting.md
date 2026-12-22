@@ -1,0 +1,33 @@
+# Troubleshooting
+
+## Access from Windows (WSL2)
+
+K3s runs inside the WSL2 virtual machine, so `localhost` on Windows may not reach it.
+
+**ArgoCD UI:** use the IP address of the virtual machine. It can change when WSL restarts.
+
+```bash
+hostname -I | awk '{print $1}'     # then open https://<this-ip>:30443
+```
+
+**ERPNext:** keep a port-forward open, then browse to <http://erp-dev.localhost:18081>:
+
+```bash
+kubectl -n erpnext-dev port-forward svc/erpnext 18081:8080
+```
+
+For prod, use `-n erpnext-prod` with another local port, such as `18082`.
+
+## Common problems
+
+| Symptom | Cause and fix |
+|---|---|
+| Application stays `Progressing` | The first image pull is about 1.5 GB. Check `kubectl -n erpnext-dev get events --sort-by=.lastTimestamp`. |
+| Pods in `CreateContainerConfigError` | The passwords are not decrypted. Check `kubectl -n erpnext-dev get sealedsecrets` and see [Set up a new cluster](secrets.md#set-up-a-new-cluster). |
+| `SSL is required, but the server does not support it` | MariaDB is older than 11.4. Check `mariadb-sts.image.tag` in `envs/common-values.yaml`. |
+| `erpnext-create-site` failed | Read `kubectl -n erpnext-dev logs job/erpnext-create-site`, then click **Sync** in ArgoCD to run it again. If it ran out of memory, raise its limit in `site/base/create-site-job.yaml`. |
+| socketio in `CrashLoopBackOff`, asking for `webserver_host` | The configure Job did not finish. Read `kubectl -n erpnext-dev logs job/erpnext-configure-bench-v2`, then delete the socketio pod. |
+| The browser shows that the site does not exist | The site name in `site/overlays/<env>/kustomization.yaml` and `frappeSiteNameHeader` in `envs/<env>/values.yaml` must match. |
+| Volume claim stays `Pending` | Check that the `local-path` storage class exists and that the access mode is `ReadWriteOnce`. |
+| Pods are `OOMKilled` | Check `kubectl top pods -A`, then raise the limits in `envs/<env>/values.yaml`. |
+| Scheduled jobs do not run | The scheduler may be disabled on the site. Run `bench --site erp-dev.localhost enable-scheduler` in the `erpnext-gunicorn` pod. |

@@ -1,2 +1,24 @@
-# Private key backup of the Sealed Secrets controller: never commit it
+# --- Secrets: never commit any of these -------------------------------------
+# Private key backup of the Sealed Secrets controller
 sealed-secrets-key*.yaml
+# Keys and certificates
+*.key
+*.pem
+# Password lists and env files
+passwords*.txt
+.env
+.env.*
+# Plain Kubernetes Secrets (only sealed-secrets.yaml files belong in Git)
+secret.yaml
+secret-*.yaml
+*.plain.yaml
+# Cluster credentials
+kubeconfig*
+k3s.yaml
+
+# --- Local files ------------------------------------------------------------
+rendered/
+*.tgz
+.DS_Store
+.idea/
+.vscode/

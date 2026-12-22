@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# SealedSecret values are encrypted, so they are safe to commit. Only this
+# ciphertext format is allowed; anything else in the same files is still checked.
+[[allowlists]]
+description = "Sealed Secrets ciphertext"
+regexes = ['''^Ag[A-D][A-Za-z0-9+/]{200,}={0,2}$''']
