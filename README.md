@@ -178,7 +178,6 @@ Run the main checks locally with `./scripts/validate.sh`.
 - Single node with `local-path` storage: no high availability, and data lives on one disk.
 - ArgoCD polls Git, because GitHub cannot reach the cluster to send a webhook.
 - Backups are on the same disk as the data until you [copy them elsewhere](docs/backups.md).
-- Alerts are shown in Grafana, not sent by e-mail or chat.
 
 ## License
 
