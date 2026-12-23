@@ -37,6 +37,11 @@ monitoring: the Windows drive of the host PC was 97.7% full. ERPNext itself was 
 
 [![Grafana dashboard with the state of ArgoCD, ERPNext, backups, disks and alerts](docs/images/grafana-dashboard.png)](docs/images/grafana-dashboard.png)
 
+**Discord:** alerts received from the cluster. The Windows drive is almost full, and an application that was
+not healthy is back to normal. `TestAlert` was sent by hand to check the whole chain.
+
+[![Discord channel with two firing alerts and one resolved alert](docs/images/discord-alerts.png)](docs/images/discord-alerts.png)
+
 **ERPNext:** the dev environment, filled with fictional sample data.
 
 | Home | Accounts dashboard |

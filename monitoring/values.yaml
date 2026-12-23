@@ -68,10 +68,12 @@ alertmanager:
           - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
             send_resolved: true
             title: '{{ if eq .Status "firing" }}🔴 Alert{{ else }}🟢 Resolved{{ end }}: {{ .CommonLabels.alertname }}'
+            # The chart's descriptions end with "on cluster <name>.", and we have one
+            # cluster without a name: the replacement removes this empty end.
             message: |-
               {{ range .Alerts -}}
               **{{ .Annotations.summary }}** ({{ .Labels.severity }})
-              {{ with .Annotations.description }}{{ . }}
+              {{ with .Annotations.description }}{{ reReplaceAll " on cluster *\\." "." . }}
               {{ end }}
               {{ end }}
 
@@ -154,6 +156,10 @@ coreDns:
 # On: the calculations that the dashboards need, and alerts on pods and disk.
 # Off: rules on the components above, or that always fire on a single node.
 defaultRules:
+  node:
+    # Disks to watch. On WSL2, Docker Desktop mounts C: a second time under
+    # /Docker/host, which would send every alert on C: twice.
+    fsSelector: 'fstype!="",mountpoint!="/Docker/host"'
   rules:
     etcd: false
     configReloaders: false

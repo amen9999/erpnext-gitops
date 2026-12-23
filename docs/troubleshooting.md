@@ -34,6 +34,6 @@ For prod, use `-n erpnext-prod` with another local port, such as `18082`.
 | Volume claim stays `Pending` | Check that the `local-path` storage class exists and that the access mode is `ReadWriteOnce`. |
 | Pods are `OOMKilled` | Check `kubectl top pods -A`, then raise the limits in `envs/<env>/values.yaml`. |
 | Grafana pod in `CreateContainerConfigError` | Its password is not sealed yet. See [Set the Grafana password](monitoring.md#set-the-grafana-password). |
-| Alertmanager pod stays in `Init` or `ContainerCreating` | Its Discord webhook is not sealed yet. See [Send the alerts to Discord](monitoring.md#send-the-alerts-to-discord). |
+| Alertmanager pod stays in `Init` or `ContainerCreating` | Its Discord webhook is not sealed yet. See [Send the alerts to Discord](monitoring.md#send-the-alerts-to-discord). If it is sealed, Kubernetes retries within a few minutes. To retry now: `kubectl -n monitoring delete pod alertmanager-monitoring-kube-prometheus-alertmanager-0`. |
 | Scheduled jobs do not run | The `erpnext-migrate` Job enables the scheduler after each sync. Read `kubectl -n erpnext-dev logs job/erpnext-migrate`. |
 | Pods in `ImagePullBackOff` on a `ghcr.io` image | The package is not public. See [One-time setup](image-pipeline.md#one-time-setup). |
