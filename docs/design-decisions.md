@@ -13,7 +13,8 @@
 | MariaDB 11.8 through the chart's `mariadb-sts` | The MariaDB client in recent ERPNext images requires TLS. MariaDB enables it by default since 11.4; the chart's default, 10.6, does not. |
 | `local-path` storage with `ReadWriteOnce` | The chart asks for `ReadWriteMany`, which needs NFS. On a single node, all pods can share a `ReadWriteOnce` volume. This does not work on several nodes. |
 | Monitoring in the `default` project | It installs CRDs and cluster roles, which the ERPNext AppProject forbids. |
-| Reduced kube-prometheus-stack | One PC runs everything. Alertmanager is off, metrics are read once a minute, and the API server metrics that K3s adds to the kubelet are dropped. In a test on an empty K3s, this kept 429 of 28,278 kubelet series. |
+| Reduced kube-prometheus-stack | One PC runs everything. Metrics are read once a minute, and the API server metrics that K3s adds to the kubelet are dropped. In a test on an empty K3s, this kept 429 of 28,278 kubelet series. |
+| Alerts sent to Discord | A webhook needs no mail server or mail password. Its URL lets anyone post in the channel, so it is stored as a Sealed Secret. |
 | `frappeSiteNameHeader` set to the site name | Frappe selects the site from the `Host` header. Forcing it also makes `kubectl port-forward` work. |
 
 ## Jobs under ArgoCD

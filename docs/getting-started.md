@@ -4,7 +4,7 @@ From an empty Linux or WSL2 machine to ERPNext managed by ArgoCD.
 
 ## Requirements
 
-- 16 GB of RAM. Dev and prod together request about 3.5 GB, the monitoring 0.8 GB. On WSL2, first
+- 16 GB of RAM. Dev and prod together request about 3.5 GB, the monitoring 0.9 GB. On WSL2, first
   [give it enough memory](monitoring.md#give-wsl2-enough-memory).
 - About 40 GB of free disk for the volumes, plus the container images.
 - `git`, `curl`, Helm 3 and [`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal).
@@ -62,7 +62,8 @@ ArgoCD creates the `erpnext` AppProject and four Applications: `sealed-secrets`,
 
 On a new cluster, the ERPNext pods wait until their passwords can be decrypted. Follow
 [Set up a new cluster](secrets.md#set-up-a-new-cluster) before going on. Grafana also waits, for
-[its password](monitoring.md#set-the-grafana-password).
+[its password](monitoring.md#set-the-grafana-password), and Alertmanager for
+[its Discord webhook](monitoring.md#send-the-alerts-to-discord).
 
 ```bash
 kubectl -n argocd get applications

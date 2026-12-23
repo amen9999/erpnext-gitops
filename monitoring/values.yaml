@@ -1,5 +1,5 @@
 # Values of the kube-prometheus-stack chart, sized for one PC that also runs
-# ERPNext dev and prod. Requests: about 0.8 GB. Limits: about 2.1 GB.
+# ERPNext dev and prod. Requests: about 0.9 GB. Limits: about 2.3 GB.
 # Chart reference: https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack
 
 # --- Prometheus: collects and stores the metrics
@@ -41,6 +41,39 @@ prometheusOperator:
     enabled: false
   tls:
     enabled: false
+
+# --- Alertmanager: groups the alerts of Prometheus and sends them to Discord
+alertmanager:
+  alertmanagerSpec:
+    # Mounts the Secret under /etc/alertmanager/secrets/. The webhook URL is in
+    # Git only as a SealedSecret, written by scripts/seal-discord-webhook.sh.
+    secrets: [alertmanager-discord]
+    resources:
+      requests: { cpu: 5m, memory: 32Mi }
+      limits:   { memory: 128Mi }
+  config:
+    route:
+      receiver: discord
+      group_by: [alertname, namespace]    # one message per problem
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 24h                # reminder while it is not fixed
+      routes:
+        - receiver: "null"                # information only: stays in Grafana
+          matchers: ['severity = "info"']
+    receivers:
+      - name: "null"
+      - name: discord
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
+            send_resolved: true
+            title: '{{ if eq .Status "firing" }}🔴 Alert{{ else }}🟢 Resolved{{ end }}: {{ .CommonLabels.alertname }}'
+            message: |-
+              {{ range .Alerts -}}
+              **{{ .Annotations.summary }}** ({{ .Labels.severity }})
+              {{ with .Annotations.description }}{{ . }}
+              {{ end }}
+              {{ end }}
 
 # --- Grafana: shows the metrics
 grafana:
@@ -116,16 +149,12 @@ kubeApiServer:
   enabled: false
 coreDns:
   enabled: false
-# Alertmanager sends alerts by e-mail or chat. Ours are shown in Grafana.
-alertmanager:
-  enabled: false
 
 # --- Rules shipped with the chart
 # On: the calculations that the dashboards need, and alerts on pods and disk.
 # Off: rules on the components above, or that always fire on a single node.
 defaultRules:
   rules:
-    alertmanager: false
     etcd: false
     configReloaders: false
     general: false

@@ -1,10 +1,11 @@
-# Monitoring: Prometheus collects the metrics, Grafana shows them.
+# Monitoring: Prometheus collects the metrics, Grafana shows them, Alertmanager
+# sends the alerts to Discord.
 #
 # Multi-source Application:
 #   source 1 = the kube-prometheus-stack chart, pinned to an exact version
 #   source 2 = this Git repo, only used as "$values" to read our values file
 #   source 3 = this Git repo, monitoring/manifests: our alerts, dashboard,
-#              ArgoCD metrics and the sealed Grafana password
+#              ArgoCD metrics, the sealed Grafana password and Discord webhook
 #
 # Nothing depends on it: deleting this file removes the monitoring and leaves
 # ERPNext untouched.
