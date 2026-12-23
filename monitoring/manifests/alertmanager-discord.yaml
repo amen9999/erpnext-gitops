@@ -1,0 +1,16 @@
+# Discord webhook URL, encrypted with kubeseal. Safe to commit: only the
+# controller in this cluster can decrypt it. Written by
+# scripts/seal-discord-webhook.sh, see docs/monitoring.md.
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: alertmanager-discord
+  namespace: monitoring
+spec:
+  encryptedData:
+    webhook-url: AgDBu8HRWwCdb8pOKEB0k8XYONpb6CEPI+TOTNo7yWmPsfRoMVppee5OOkkyVncMjKnvm4iGrEop0DVak4fumuqLAvGo6yKsO3wXO3bN63MrlXz+qhN042jSZgHm/UCewR5V+XM4YucrKHi8DPs2TWRKPs0XHnu13eAmigKlyWSGr+Jwq4BZmuGSCzHtl8SIA03OelBz13NYGtAObiUnf15rc7V7iww0D6nYDz2F0g4qrfjIZs21TuAqMpe+wXyN9LkBizTSYtpnBzHDsrnpYwhTDbcZM9zvaxeumGJuxmoGEjojmv29yUyBVwDhUkRvJCc9vx2OKDFj8u0WMTT3BXT1bvgLcU5oa/PVd3uVfW8gCkVwnqVcsInLuMJsLNz6qhwpybFL92psFWrs8t8haAIL5Mgnl3wgGVEaCSxAVlXBa7JYEPPkAzJLumNEfmhISNgI/+V7PsJutG2UUXTIFjehMFT4IGDI4W8GZ5p54SuEh+aHKhutzkAZchop/Xr3gJUEKaoheD1nclZzawOrQLvFkLTwHD40shCyrhc4cLDIc8QdMbmSdWvYsZSx+z787Ubf8mNmX2rTdQr0pk0wnYr0z4p7N7voCJ+HFhV3S/FJFIU33FnKbu+F2NLygpRBied4tUoT0rdE1W2Mxa9+D9AkP7xNmkTrKyG1AWww8AOsvqSvLPjUsy2xTiQfaYv/4DgRH2dSBzPp39N7Ba4Zi3gtyUwjGiWe7IkvrEMZM4XE2RfvPkKMzfu+ZEccISPZSLxRq9JqpXYgkDqJwKclvmryCuIYfKQ57VpfnqpoK3EsId480raPmsY6sPzx6WSH8bk4i1xgEiSMxY79w0GSzDXikl8l33eD/Ebh
+  template:
+    metadata:
+      name: alertmanager-discord
+      namespace: monitoring
+    type: Opaque
