@@ -1,7 +1,7 @@
 # Monitoring
 
-Prometheus reads metrics every minute and keeps them 7 days. Grafana shows them. Both are deployed
-by ArgoCD from `argocd/apps/monitoring.yaml`, like the other applications.
+Prometheus reads metrics every minute and keeps them 7 days. Grafana shows them, and Alertmanager
+sends the alerts to Discord. Everything is deployed by ArgoCD from `argocd/apps/monitoring.yaml`, like the other applications.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
     node[node-exporter<br/>machine] --> prom
     prom --> grafana[Grafana<br/>dashboards]
     prom --> alerts[Alert rules] --> grafana
+    alerts --> am[Alertmanager<br/>groups the alerts] --> discord([Discord])
 ```
 
 The arrows show the metrics. Prometheus fetches them itself: nothing is installed in ERPNext or
@@ -70,6 +71,32 @@ To change the password later, run the same commands, wait for the sync, then res
 kubectl -n monitoring rollout restart deploy/monitoring-grafana
 ```
 
+## Send the alerts to Discord
+
+Alertmanager does not start without the address of the Discord channel, called a webhook URL. **It works
+like a password:** anyone who has it can post in the channel. Do not paste it in a file, a commit or a
+chat. The script below encrypts it.
+
+1. In Discord, create a server of your own, or use one where you can manage the channels. On a text channel,
+   open *Edit Channel > Integrations > Webhooks > New Webhook*, then click *Copy Webhook URL*.
+2. In the WSL terminal, run the script and paste the URL when it asks. Nothing is shown while you paste.
+   It first sends a test message to the channel, then writes `monitoring/manifests/alertmanager-discord.yaml`:
+
+   ```bash
+   bash scripts/seal-discord-webhook.sh
+   ```
+
+3. Commit and push the encrypted file:
+
+   ```bash
+   git add monitoring/manifests/alertmanager-discord.yaml
+   git commit -m "Add the sealed Discord webhook"
+   git push
+   ```
+
+If the URL ever leaks, delete the webhook in Discord, create a new one and run the same commands.
+Alertmanager uses the new one after a few minutes, without a restart.
+
 ## Open Grafana
 
 Keep this command open, then go to <http://localhost:3000>:
@@ -104,7 +131,18 @@ while C: is full, so watch C: first. Outside WSL2, the C: panel shows *No data*.
 | `MachineMemoryLow` | Less than 10% of the machine's memory is available for 10 minutes |
 
 They are defined in `monitoring/manifests/alerts.yaml`. The chart adds alerts on crashing pods, failed
-Jobs and full disks. Alerts are shown in Grafana, but not sent by e-mail.
+Jobs and full disks. All of them are shown in Grafana.
+
+Alertmanager sends them to Discord, except those of severity `info`. You get one message per problem, a
+reminder every 24 hours while it lasts, and a message when it is resolved. To hide an alert for a while,
+open <http://localhost:9093> with this command, and click *Silence*:
+
+```bash
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-alertmanager 9093:9093
+```
+
+Alertmanager keeps silences only until its pod restarts. It also runs on the PC that it watches: when the PC is off
+or has no Internet access, no message is sent.
 
 To see all rules in Prometheus, open <http://localhost:9090/alerts> with:
 
@@ -117,8 +155,9 @@ kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 909
 Self-heal stops you from breaking dev by hand, so make the change in Git:
 
 1. In `envs/dev/values.yaml`, set `worker.gunicorn.replicaCount` to `0`, commit and push.
-2. After about 2 minutes, ERPNext dev is *Down* on the dashboard. After about 6 minutes, `ErpnextDown` fires.
-3. Run `git revert HEAD` and push. The alert disappears.
+2. After about 2 minutes, ERPNext dev is *Down* on the dashboard. After about 6 minutes, `ErpnextDown` fires
+   and arrives in Discord.
+3. Run `git revert HEAD` and push. The alert disappears, and Discord shows that it is resolved.
 
 ## Remove it
 

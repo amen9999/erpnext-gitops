@@ -20,7 +20,8 @@ keeps two environments, **dev** and **prod**, in sync with what is committed her
 - **App of Apps:** one manifest bootstraps everything else.
 - **Encrypted secrets:** passwords are committed only as Sealed Secrets.
 - **Network isolation:** network policies stop dev and prod from reaching each other.
-- **Monitoring:** Prometheus and Grafana show the state of ArgoCD, ERPNext and the backups, with alerts.
+- **Monitoring:** Prometheus and Grafana show the state of ArgoCD, ERPNext and the backups, with alerts sent to
+  Discord.
 - **Checked changes:** CI renders and validates every manifest on each pull request.
 
 > Internship project carried out at OpsForAll (Tunis).
@@ -87,12 +88,13 @@ Arrows show where the data goes. ArgoCD and K3s start every download: GitHub nev
 ├── images/erpnext/              # Custom image: Dockerfile, app and end-to-end test
 ├── monitoring/
 │   ├── values.yaml              # Prometheus and Grafana, sized for one PC
-│   └── manifests/               # Alerts, dashboard, ArgoCD metrics, sealed Grafana password
+│   └── manifests/               # Alerts, dashboard, ArgoCD metrics, sealed passwords
 ├── site/                        # Kustomize: site creation, migration and backup Jobs, sealed passwords
 │   ├── base/
 │   └── overlays/{dev,prod}/
 ├── scripts/
 │   ├── render.sh                # Preview what ArgoCD applies
+│   ├── seal-discord-webhook.sh  # Test and seal the Discord webhook
 │   ├── seal-grafana-password.sh # Generate and seal the Grafana password
 │   ├── set-image.sh             # Change the image of one environment
 │   ├── set-release.sh           # Change the release that prod runs
@@ -120,7 +122,8 @@ The committed passwords can only be decrypted by the original cluster. To deploy
    ```
 
 3. [Seal your own passwords](docs/secrets.md#set-up-a-new-cluster), including
-   [the one of Grafana](docs/monitoring.md#set-the-grafana-password), commit and push them.
+   [the one of Grafana](docs/monitoring.md#set-the-grafana-password) and
+   [the Discord webhook](docs/monitoring.md#send-the-alerts-to-discord), commit and push them.
 4. Wait for the applications to become `Synced` and `Healthy`, then open <http://erp-dev.localhost>:
 
    ```bash

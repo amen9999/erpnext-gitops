@@ -9,7 +9,8 @@ holds the private key and turns each `SealedSecret` into a normal Kubernetes `Se
 | `erpnext` | `mariadb-root-password` | MariaDB root password |
 | `erpnext-site-admin` | `password` | ERPNext `Administrator` password |
 
-The Grafana password has its own script, see [Monitoring](monitoring.md#set-the-grafana-password).
+The Grafana password and the Discord webhook have their own scripts, see
+[Monitoring](monitoring.md#set-the-grafana-password).
 
 Both exist in each environment, in `site/overlays/<env>/sealed-secrets.yaml`. A sealed value only
 works for its own name and namespace, so a dev value cannot be reused in prod.

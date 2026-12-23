@@ -1,5 +1,6 @@
 # Our own alerts. The chart adds general ones (pods that crash, full disk).
-# They are listed in Grafana, in the "ERPNext GitOps" dashboard.
+# They are listed in Grafana, in the "ERPNext GitOps" dashboard, and sent to
+# Discord by Alertmanager (see monitoring/values.yaml).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
